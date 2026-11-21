@@ -31,6 +31,7 @@ class DeviceSyncService
         private readonly CredentialService $credentials,
         private readonly UsageAlertService $alerts,
         private readonly TempCodeService $tempCodes,
+        private readonly DeviceMergeService $merger,
     ) {}
 
     /**
@@ -114,6 +115,11 @@ class DeviceSyncService
         $device->last_seen_at = $now;
         $device->last_ip = $ip;
 
+        // Si otro registro tiene el mismo numero de serie (reinstalacion de la app), se une a este.
+        if (! empty($p['serial']) && $p['serial'] !== $device->serial) {
+            $this->absorbDuplicates($device, 'serial', (string) $p['serial'], $now);
+        }
+
         foreach (['app_version', 'model', 'serial'] as $field) {
             if (! empty($p[$field])) {
                 $device->{$field} = $p[$field];
@@ -161,7 +167,10 @@ class DeviceSyncService
 
         $imeiConflict = false;
         if (! empty($p['imei']) && $p['imei'] !== $device->imei) {
-            $taken = Device::where('imei', $p['imei'])->where('id', '!=', $device->id)->exists();
+            // Reinstalacion: el registro anterior ya no sincroniza y tiene el IMEI. Se une a este para
+            // conservar su historial; si el otro sigue activo se trata de un conflicto real.
+            $this->absorbDuplicates($device, 'imei', (string) $p['imei'], $now);
+            $taken = Device::withTrashed()->where('imei', $p['imei'])->where('id', '!=', $device->id)->exists();
             if ($taken) {
                 $imeiConflict = true;
             } else {
@@ -205,6 +214,24 @@ class DeviceSyncService
         $device->save();
 
         return $imeiConflict;
+    }
+
+    /**
+     * Une a $device los registros viejos del mismo equipo que comparten $column (imei o serial).
+     * Solo se unen los eliminados o los que dejaron de sincronizar antes del alta de este: si el
+     * otro registro sigue activo, son dos equipos distintos y no se toca nada.
+     */
+    private function absorbDuplicates(Device $device, string $column, string $value, CarbonImmutable $now): void
+    {
+        $others = Device::withTrashed()->where($column, $value)->where('id', '!=', $device->id)->get();
+        foreach ($others as $other) {
+            $stale = $other->trashed()
+                || $other->last_seen_at === null
+                || ($device->enrolled_at !== null && $other->last_seen_at->lt($device->enrolled_at));
+            if ($stale) {
+                $this->merger->merge($device, $other, null, null);
+            }
+        }
     }
 
     /**
@@ -278,6 +305,7 @@ class DeviceSyncService
     {
         $acked = [];
         $rows = [];
+        $passRows = [];
         $released = false;
 
         foreach ($events as $event) {
@@ -304,6 +332,16 @@ class DeviceSyncService
                 $released = true;
             }
 
+            // Paso por un tope: va a su tabla propia (registro permanente), no al registro de eventos.
+            if ($event['type'] === EventType::BumpPass->value) {
+                $pass = $this->passRow($device, $event, $now);
+                if ($pass !== null) {
+                    $passRows[] = $pass;
+                }
+
+                continue;
+            }
+
             $rows[] = [
                 'uuid' => $event['uuid'],
                 'device_id' => $device->id,
@@ -320,12 +358,53 @@ class DeviceSyncService
             DeviceEvent::insertOrIgnore($rows);
         }
 
+        if ($passRows !== []) {
+            // insertOrIgnore sobre el unique(uuid): un reenvio no duplica el paso.
+            DB::table('bump_passes')->insertOrIgnore($passRows);
+        }
+
         if ($released && $device->status === 'active') {
             $device->status = 'released';
             $device->save();
         }
 
         return $acked;
+    }
+
+    /**
+     * Fila de bump_passes a partir de un evento bump_pass de la Telpo. Guarda copia del nombre y las
+     * coordenadas del tope y de la unidad, para que el historial no cambie si luego se editan.
+     *
+     * @param  array<string, mixed>  $event
+     * @return array<string, mixed>|null
+     */
+    private function passRow(Device $device, array $event, CarbonImmutable $now): ?array
+    {
+        $detail = $this->cleanDetail($event['detail'] ?? []);
+        $at = $this->clampTime((int) $event['occurred_at_ms'], $now);
+
+        $bumpId = isset($detail['bump_id']) && ctype_digit((string) $detail['bump_id']) ? (int) $detail['bump_id'] : null;
+        $bump = $bumpId !== null ? \App\Models\SpeedBump::find($bumpId) : null;
+
+        $kmh = fn (string $key) => isset($detail[$key]) && is_numeric($detail[$key])
+            ? max(0, min(400, (int) round((float) $detail[$key]))) : null;
+
+        return [
+            'uuid' => $event['uuid'],
+            'device_id' => $device->id,
+            'unit_number' => $device->unit_number,
+            'speed_bump_id' => $bump?->id ?? $bumpId,
+            'bump_name' => mb_substr((string) ($bump?->name ?? ($detail['bump_name'] ?? '')), 0, 80) ?: null,
+            'bump_latitude' => $bump?->latitude,
+            'bump_longitude' => $bump?->longitude,
+            'passed_at' => $at->toDateTimeString(),
+            'local_day' => $at->setTimezone(BillingCycle::timezone())->toDateString(),
+            'speed_kmh' => $kmh('speed_kmh'),
+            'approach_kmh' => $kmh('approach_kmh'),
+            'min_distance_m' => isset($detail['min_distance_m']) && is_numeric($detail['min_distance_m'])
+                ? max(0, min(60000, (int) $detail['min_distance_m'])) : null,
+            'received_at' => $now->toDateTimeString(),
+        ];
     }
 
     /** Solo claves simples y valores escalares cortos; evita basura y bitacoras gigantes. */

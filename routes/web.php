@@ -3,6 +3,7 @@
 use App\Enums\CredentialKind;
 use App\Http\Controllers\Admin\AppVersionController;
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\BumpPassController;
 use App\Http\Controllers\Admin\BumpRouteController;
 use App\Http\Controllers\Admin\CredentialController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Admin\DeviceBumpPassController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\ExportController;
+use App\Http\Controllers\Admin\MapConfigController;
 use App\Http\Controllers\Admin\SpeedBumpController;
 use App\Http\Controllers\Admin\TempCodeController;
 use App\Http\Controllers\Admin\UsageAlertController;
@@ -29,6 +31,7 @@ Route::prefix('api/admin')->group(function () {
         Route::get('devices', [DeviceController::class, 'index']);
         Route::get('devices/{device}', [DeviceController::class, 'show']);
         Route::patch('devices/{device}', [DeviceController::class, 'update']);
+        Route::delete('devices/{device}', [DeviceController::class, 'destroy']);
         Route::get('devices/{device}/usage', [DeviceController::class, 'usage']);
         Route::get('devices/{device}/bump-passes', DeviceBumpPassController::class);
         Route::get('devices/{device}/signal', [DeviceController::class, 'signal']);
@@ -62,6 +65,10 @@ Route::prefix('api/admin')->group(function () {
         Route::post('speed-bumps', [SpeedBumpController::class, 'store']);
         Route::patch('speed-bumps/{bump}', [SpeedBumpController::class, 'update']);
         Route::delete('speed-bumps/{bump}', [SpeedBumpController::class, 'destroy']);
+
+        // Registro permanente de pasos por topes con velocidad (todas las unidades). ?format=csv descarga.
+        Route::get('bump-passes', [BumpPassController::class, 'index']);
+        Route::get('map-config', MapConfigController::class);
 
         Route::get('bump-routes', [BumpRouteController::class, 'index']);
         Route::post('bump-routes', [BumpRouteController::class, 'store']);

@@ -34,6 +34,7 @@ async function signOut() {
                 <router-link to="/alerts">Alertas de consumo<span v-if="alertsState.unseen" class="nav-count">{{ alertsState.unseen }}</span></router-link>
                 <router-link to="/app-versions">App de cobro</router-link>
                 <router-link to="/bumps">Topes</router-link>
+                <router-link to="/bump-passes">Pasos por topes</router-link>
                 <router-link to="/logs">Registro de eventos</router-link>
                 <router-link to="/passwords">Contraseñas</router-link>
             </nav>

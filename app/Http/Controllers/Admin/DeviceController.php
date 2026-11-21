@@ -80,6 +80,20 @@ class DeviceController extends Controller
         return response()->json(['data' => (new DeviceResource($device))->resolve($request)]);
     }
 
+    /**
+     * Elimina el equipo de la lista (borrado logico): su historial de eventos, consumo y topes se
+     * conserva en la base de datos. Si ese mismo aparato vuelve a darse de alta, se restaura.
+     */
+    public function destroy(Request $request, Device $device): JsonResponse
+    {
+        $summary = $device->only(['unit_number', 'imei', 'status']);
+        $device->delete();
+
+        AuditLog::record('device_deleted', $request->user()->id, $device->getRouteKey(), $summary, $request->ip());
+
+        return response()->json(['ok' => true]);
+    }
+
     /** Consumo diario del equipo en un periodo. */
     public function usage(Device $device, Request $request): JsonResponse
     {

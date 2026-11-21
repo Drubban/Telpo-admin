@@ -11,6 +11,7 @@ const routes = [
     { path: '/app-versions', name: 'app-versions', component: () => import('./pages/AppVersionsPage.vue'), meta: { title: 'Versión de la app de cobro' } },
     { path: '/alerts', name: 'alerts', component: () => import('./pages/AlertsPage.vue'), meta: { title: 'Alertas de consumo' } },
     { path: '/bumps', name: 'bumps', component: () => import('./pages/BumpsPage.vue'), meta: { title: 'Topes' } },
+    { path: '/bump-passes', name: 'bump-passes', component: () => import('./pages/BumpPassesPage.vue'), meta: { title: 'Pasos por topes' } },
     { path: '/usage', name: 'usage', component: () => import('./pages/UsagePage.vue'), meta: { title: 'Consumo de datos' } },
     { path: '/logs', name: 'logs', component: () => import('./pages/LogsPage.vue'), meta: { title: 'Registro de eventos' } },
     { path: '/passwords', name: 'passwords', component: () => import('./pages/PasswordsPage.vue'), meta: { title: 'Contraseñas' } },

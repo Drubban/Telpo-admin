@@ -8,6 +8,7 @@ const props = defineProps({
     reason: { type: String, default: null },
     label: { type: String, default: '' },     // "Datos móviles" / "Wi-Fi"
     compact: { type: Boolean, default: false },
+    at: { type: String, default: null },      // ISO de la revision: se muestra la hora al pasar el cursor
 });
 
 const REASON_TEXT = {
@@ -25,7 +26,13 @@ const info = computed(() => {
     const s = Math.min(2, Math.max(0, props.state));
     return { cls: `s${s}`, symbol: SYMBOL[s], text: REASON_TEXT[props.reason] ?? STATE_TEXT[s] };
 });
-const title = computed(() => `${props.label ? props.label + ': ' : ''}${info.value.text}`);
+const when = computed(() => {
+    if (!props.at) return '';
+    return new Intl.DateTimeFormat('es-MX', {
+        weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City',
+    }).format(new Date(props.at)).replace(/\./g, '');
+});
+const title = computed(() => `${props.label ? props.label + ': ' : ''}${info.value.text}${when.value ? ` · revisado ${when.value}` : ''}`);
 </script>
 
 <template>

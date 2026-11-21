@@ -43,9 +43,9 @@ return [
         ],
     ],
 
-    // Dia del mes en que inicia el periodo de consumo (1 mes). Por defecto el 20.
-    // El periodo corre del dia de corte hasta la vispera del siguiente corte (ej. 20 oct - 19 nov).
-    'billing_cutoff_day' => (int) env('TELPO_BILLING_CUTOFF_DAY', 20),
+    // Dia del mes en que inicia el periodo de consumo (1 mes). Por defecto el 21.
+    // El periodo corre del dia de corte hasta la vispera del siguiente corte (ej. 21 nov - 20 dic).
+    'billing_cutoff_day' => (int) env('TELPO_BILLING_CUTOFF_DAY', 21),
 
     // Zona horaria para periodos, dias y nombres de exportes. La BD guarda todo en UTC.
     'timezone' => env('TELPO_TIMEZONE', 'America/Mexico_City'),
@@ -76,6 +76,14 @@ return [
     // Clave del resumen de solo lectura para widgets de escritorio (GET /api/v1/widget/summary).
     // Vacio = ruta apagada. Genera una con: php -r "echo bin2hex(random_bytes(24));"
     'widget_token' => env('TELPO_WIDGET_TOKEN'),
+
+    // Dias que se conservan los eventos y la bitacora. 0 = nunca se borran (recomendado para
+    // reconstruir accidentes). El registro de pasos por topes (bump_passes) nunca se borra.
+    'retention_days' => (int) env('TELPO_RETENTION_DAYS', 0),
+
+    // Clave de Google Maps (API de JavaScript) para el mapa de topes. Vacia = se muestra el mapa
+    // incrustado sencillo de un solo tope, sin clave.
+    'google_maps_key' => env('TELPO_GOOGLE_MAPS_KEY'),
 
     // Limite de filas para exportar a PDF (CSV y XLSX no tienen limite practico).
     'pdf_max_rows' => 5000,

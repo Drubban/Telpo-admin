@@ -56,6 +56,25 @@ async function save() {
     }
 }
 
+// --- Eliminar (borrado logico: el historial queda guardado en la base de datos) ---
+const deleting = ref(null);
+const deleteError = ref('');
+const deleteBusy = ref(false);
+function askDelete(d) { deleting.value = d; deleteError.value = ''; }
+async function confirmDelete() {
+    deleteBusy.value = true;
+    deleteError.value = '';
+    try {
+        await api.delete(`/api/admin/devices/${deleting.value.id}`);
+        deleting.value = null;
+        await load();
+    } catch (e) {
+        deleteError.value = errorMessage(e);
+    } finally {
+        deleteBusy.value = false;
+    }
+}
+
 const statusInfo = (s) => ({ active: ['ok', 'Activo'], inactive: ['warn', 'Desactivado'], released: ['neutral', 'Liberado'] }[s] ?? ['neutral', s]);
 const exportFilters = () => ({ q: filters.q, status: filters.status, unit: filters.unit });
 </script>
@@ -111,14 +130,14 @@ const exportFilters = () => ({ q: filters.q, status: filters.status, unit: filte
                     <td><StatusBadge v-if="d.camera_ok === null" text="Sin dato" /><StatusBadge v-else :kind="d.camera_ok ? 'ok' : 'bad'" :text="d.camera_ok ? 'Disponible' : 'Bloqueada'" /></td>
                     <td>
                         <span class="sig-pair">
-                            <SignalDot compact :state="d.signal?.mobile ?? null" :reason="d.signal?.mobile_reason" label="Datos móviles" />
-                            <SignalDot compact :state="d.signal?.wifi ?? null" :reason="d.signal?.wifi_reason" label="Wi-Fi" />
+                            <SignalDot compact :state="d.signal?.mobile ?? null" :reason="d.signal?.mobile_reason" :at="d.signal?.checked_at" label="Datos móviles" />
+                            <SignalDot compact :state="d.signal?.wifi ?? null" :reason="d.signal?.wifi_reason" :at="d.signal?.checked_at" label="Wi-Fi" />
                         </span>
                         <div class="faint" v-if="d.signal?.checked_at">{{ timeAgo(d.signal.checked_at) }}</div>
                     </td>
                     <td>{{ timeAgo(d.last_seen_at) }}</td>
                     <td class="num">{{ formatBytes(d.cycle_bytes) }}</td>
-                    <td @click.stop><button class="btn sm" @click="edit(d)">Editar</button></td>
+                    <td @click.stop class="actions"><button class="btn sm" @click="edit(d)">Editar</button><button class="btn sm danger" @click="askDelete(d)">Eliminar</button></td>
                 </tr>
             </tbody>
         </table>
@@ -140,6 +159,15 @@ const exportFilters = () => ({ q: filters.q, status: filters.status, unit: filte
         <template #footer>
             <button class="btn" @click="editing = null">Cancelar</button>
             <button class="btn primary" form="edit-form" :disabled="saving">{{ saving ? 'Guardando…' : 'Guardar' }}</button>
+        </template>
+    </Modal>
+    <Modal v-if="deleting" title="Eliminar equipo" @close="deleting = null">
+        <div v-if="deleteError" class="alert error" role="alert">{{ deleteError }}</div>
+        <p>¿Eliminar <strong>{{ deleting.unit_number || 'este equipo' }}</strong> <span class="faint">({{ deleting.imei || 'sin IMEI' }})</span> de la lista?</p>
+        <p class="muted">Deja de verse en la web, pero <strong>su historial (eventos, consumo y pasos por topes) se conserva</strong> en la base de datos. Si ese mismo aparato vuelve a conectarse, reaparece con su historial. Para impedir que sincronice, usa "Desactivado" en Editar.</p>
+        <template #footer>
+            <button class="btn" @click="deleting = null">Cancelar</button>
+            <button class="btn danger" :disabled="deleteBusy" @click="confirmDelete">{{ deleteBusy ? 'Eliminando…' : 'Eliminar' }}</button>
         </template>
     </Modal>
     <ExportModal v-if="exporting" dataset="devices" :filters="exportFilters()" @close="exporting = false" />

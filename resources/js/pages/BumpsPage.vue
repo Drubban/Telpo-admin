@@ -18,6 +18,17 @@ const summary = computed(() => extra.value.summary ?? { total: 0, active: 0, ver
 // --- Mapa de vista previa ---
 const points = ref([]);
 const highlight = ref('');
+const selected = ref([]); // topes elegidos para verlos en el mapa (persisten al cambiar de pagina)
+const mapCard = ref(null);
+function toggleSel(id) {
+    selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id];
+}
+function showOne(b) {
+    selected.value = [b.id];
+    highlight.value = b.id;
+    mapCard.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function onMapSelect(p) { highlight.value = p.id; }
 async function loadMap() {
     try {
         const { data } = await api.get('/api/admin/speed-bumps/map');
@@ -202,9 +213,15 @@ async function removeRoute(r) {
             <div class="hint">Versión de la lista: <code>{{ summary.version || '—' }}</code></div></div>
     </div>
 
-    <section class="card" style="margin-bottom:14px">
-        <header><h2>Vista previa</h2><span class="faint">Plano simple, sin mapa de fondo</span></header>
-        <BumpMap :points="points" :highlight="highlight" />
+    <section ref="mapCard" class="card" style="margin-bottom:14px">
+        <header>
+            <h2>Mapa</h2>
+            <span class="actions">
+                <span class="faint">{{ selected.length ? `${selected.length} ${selected.length === 1 ? 'tope elegido' : 'topes elegidos'}` : 'Mostrando todos los topes' }}</span>
+                <button v-if="selected.length" class="btn sm" @click="selected = []; highlight = ''">Ver todos</button>
+            </span>
+        </header>
+        <BumpMap :points="points" :highlight="highlight" :selected="selected" @select="onMapSelect" />
     </section>
 
     <div class="filters">
@@ -221,14 +238,15 @@ async function removeRoute(r) {
     <div class="table-wrap">
         <table>
             <thead>
-                <tr><th>Nombre</th><th>Rutas</th><th>Coordenadas</th><th class="num">Radio</th><th>Sentido</th><th>Estado</th><th></th></tr>
+                <tr><th title="Mostrar en el mapa">Mapa</th><th>Nombre</th><th>Rutas</th><th>Coordenadas</th><th class="num">Radio</th><th>Sentido</th><th>Estado</th><th></th></tr>
             </thead>
             <tbody>
-                <tr v-if="loading"><td colspan="7"><div class="skeleton"></div></td></tr>
+                <tr v-if="loading"><td colspan="8"><div class="skeleton"></div></td></tr>
                 <tr v-for="b in rows" v-else :key="b.id">
+                    <td><input type="checkbox" :checked="selected.includes(b.id)" :aria-label="`Mostrar ${b.name} en el mapa`" @change="toggleSel(b.id)" /></td>
                     <td><strong>{{ b.name }}</strong><div v-if="b.notes" class="faint">{{ b.notes }}</div></td>
                     <td><span v-if="!b.routes.length" class="faint">—</span><StatusBadge v-for="r in b.routes" :key="r.id" :text="r.name" /></td>
-                    <td class="mono">{{ b.latitude.toFixed(6) }}, {{ b.longitude.toFixed(6) }} <a :href="mapsUrl(b)" target="_blank" rel="noopener noreferrer">Ver</a></td>
+                    <td class="mono">{{ b.latitude.toFixed(6) }}, {{ b.longitude.toFixed(6) }} <button class="btn sm" @click="showOne(b)">Ver en mapa</button> <a :href="mapsUrl(b)" target="_blank" rel="noopener noreferrer">Google Maps</a></td>
                     <td class="num">{{ b.radius_m ? `${b.radius_m} m` : 'Auto' }}</td>
                     <td>{{ headingLabel(b.heading_deg) }}</td>
                     <td><StatusBadge :kind="b.active ? 'ok' : 'neutral'" :text="b.active ? 'Activo' : 'Desactivado'" /></td>

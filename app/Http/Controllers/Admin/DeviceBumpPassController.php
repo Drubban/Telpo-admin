@@ -2,18 +2,18 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\EventType;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
-use App\Models\DeviceEvent;
-use App\Models\SpeedBump;
 use App\Support\BillingCycle;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Topes por los que paso (y avisó) una Telpo, agrupados por tope, en un rango de fechas. */
+/**
+ * Topes por los que paso una Telpo en un rango de fechas, agrupados por tope, con la velocidad al
+ * pasar y que vez del dia fue. Lee el registro permanente (bump_passes).
+ */
 class DeviceBumpPassController extends Controller
 {
     public function __invoke(Request $request, Device $device): JsonResponse
@@ -25,53 +25,49 @@ class DeviceBumpPassController extends Controller
 
         $tz = BillingCycle::timezone();
         $today = CarbonImmutable::now($tz)->startOfDay();
-        $fromLocal = isset($v['from']) ? CarbonImmutable::parse($v['from'], $tz)->startOfDay() : $today->subDays(6);
-        $toLocal = isset($v['to']) ? CarbonImmutable::parse($v['to'], $tz)->startOfDay() : $today;
-        $from = $fromLocal->utc()->toDateTimeString();
-        $to = $toLocal->addDay()->utc()->toDateTimeString();
+        $fromDay = $v['from'] ?? $today->subDays(6)->toDateString();
+        $toDay = $v['to'] ?? $today->toDateString();
 
-        $base = fn () => DeviceEvent::query()
+        // La numeracion "vez N del dia" se calcula sobre todos los pasos del dia de este equipo.
+        $numbered = DB::table('bump_passes')
+            ->selectRaw('bump_passes.*, ROW_NUMBER() OVER (PARTITION BY COALESCE(speed_bump_id, 0), COALESCE(bump_name, \'\'), local_day ORDER BY passed_at, id) AS pass_no')
             ->where('device_id', $device->id)
-            ->where('type', EventType::BumpAlert->value)
-            ->where('occurred_at', '>=', $from)
-            ->where('occurred_at', '<', $to);
+            ->whereBetween('local_day', [$fromDay, $toDay]);
 
-        // Agrupado por tope (id guardado en el detalle del evento).
-        $grouped = $base()
-            ->select(
-                DB::raw("detail->>'bump_id' AS bump_id"),
-                DB::raw("MAX(detail->>'bump_name') AS bump_name"),
-                DB::raw('COUNT(*) AS passes'),
-                DB::raw('MAX(occurred_at) AS last_at'),
-                DB::raw('MIN(occurred_at) AS first_at'),
-            )
-            ->groupBy(DB::raw("detail->>'bump_id'"))
-            ->orderByDesc('passes')
-            ->get();
+        $rows = DB::query()->fromSub($numbered, 'p')->orderByDesc('passed_at')->orderByDesc('id')->get();
 
-        $names = SpeedBump::query()->whereIn('id', $grouped->pluck('bump_id')->filter(fn ($i) => ctype_digit((string) $i))->all())
-            ->pluck('name', 'id');
+        $iso = fn (?string $utc) => $utc ? CarbonImmutable::parse($utc, 'UTC')->toIso8601String() : null;
 
-        $toIso = fn (?string $utc) => $utc ? CarbonImmutable::parse($utc, 'UTC')->toIso8601String() : null;
+        $byBump = $rows->groupBy(fn ($r) => ($r->speed_bump_id ?? 0).'|'.($r->bump_name ?? ''))->map(function ($group) use ($iso) {
+            $first = $group->first();
+            $speeds = $group->pluck('speed_kmh')->filter(fn ($s) => $s !== null);
 
-        $byBump = $grouped->map(fn ($r) => [
-            'bump_id' => $r->bump_id,
-            'name' => $names[(int) $r->bump_id] ?? ($r->bump_name ?: 'Tope #'.$r->bump_id),
-            'removed' => ! isset($names[(int) $r->bump_id]),
-            'passes' => (int) $r->passes,
-            'first_at' => $toIso($r->first_at),
-            'last_at' => $toIso($r->last_at),
-        ])->values();
+            return [
+                'bump_id' => $first->speed_bump_id,
+                'name' => $first->bump_name ?: 'Tope #'.($first->speed_bump_id ?? '?'),
+                'latitude' => $first->bump_latitude,
+                'longitude' => $first->bump_longitude,
+                'passes' => $group->count(),
+                'max_speed_kmh' => $speeds->isEmpty() ? null : (int) $speeds->max(),
+                'avg_speed_kmh' => $speeds->isEmpty() ? null : (int) round($speeds->avg()),
+                'first_at' => $iso($group->min('passed_at')),
+                'last_at' => $iso($group->max('passed_at')),
+            ];
+        })->sortByDesc('passes')->values();
 
-        $recent = $base()->orderByDesc('occurred_at')->orderByDesc('id')->limit(30)->get()->map(fn (DeviceEvent $e) => [
-            'name' => $e->detail['bump_name'] ?? ('Tope #'.($e->detail['bump_id'] ?? '?')),
-            'distance_m' => $e->detail['distance_m'] ?? null,
-            'at' => $e->occurred_at?->toIso8601String(),
+        $recent = $rows->take(60)->map(fn ($r) => [
+            'name' => $r->bump_name ?: 'Tope #'.($r->speed_bump_id ?? '?'),
+            'latitude' => $r->bump_latitude,
+            'longitude' => $r->bump_longitude,
+            'speed_kmh' => $r->speed_kmh,
+            'approach_kmh' => $r->approach_kmh,
+            'pass_no' => (int) $r->pass_no,
+            'at' => $iso($r->passed_at),
         ])->values();
 
         return response()->json([
-            'range' => ['from' => $fromLocal->toDateString(), 'to' => $toLocal->toDateString()],
-            'total' => (int) $byBump->sum('passes'),
+            'range' => ['from' => $fromDay, 'to' => $toDay],
+            'total' => $rows->count(),
             'distinct' => $byBump->count(),
             'by_bump' => $byBump,
             'recent' => $recent,

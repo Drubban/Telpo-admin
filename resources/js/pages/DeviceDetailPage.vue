@@ -6,6 +6,7 @@ import { formatBytes, toMb, formatDateTime, timeAgo, todayLocal } from '../lib/f
 import TrendChart from '../components/TrendChart.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import SignalDot from '../components/SignalDot.vue';
+import Modal from '../components/Modal.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -100,11 +101,15 @@ const signalStrip = computed(() => {
     for (let i = SLOTS - 1; i >= 0; i--) {
         const slot = last - i;
         const s = byslot.get(slot);
-        const hour = new Date(slot * SLOT_MS).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' });
+        // Hora exacta de la revision (la marca de 10 min de la Telpo); si no hay dato, la hora del tramo.
+        const when = new Intl.DateTimeFormat('es-MX', {
+            weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City',
+        }).format(new Date(s ? s.at : slot * SLOT_MS)).replace(/\./g, '');
+        const edge = i > SLOTS - 24 ? 'r' : i < 24 ? 'l' : ''; // 'r': el globo crece hacia la derecha (celdas de la izquierda); 'l': hacia la izquierda
         for (const k of ['mobile', 'wifi']) {
             const v = s ? s[k] : null;
             const rtt = s?.[`${k}_rtt_ms`];
-            cells[k].push({ key: slot, cls: v === null ? 'sn' : `s${v}`, title: `${hour} · ${v === null ? 'Sin dato' : STATE_WORD[v]}${rtt ? ` · ${rtt} ms` : ''}` });
+            cells[k].push({ key: slot, edge, cls: v === null ? 'sn' : `s${v}`, tip: `${when} · ${v === null ? 'Sin dato' : STATE_WORD[v]}${rtt ? ` · ${rtt} ms` : ''}` });
         }
     }
     return cells;
@@ -139,6 +144,22 @@ const breakdown = computed(() => {
     const sum = rows.reduce((t, r) => t + r.total, 0) || 1;
     return { rows: rows.map((r) => ({ ...r, share: Math.round((r.total / sum) * 1000) / 10 })), sum, reportedAt: b.reported_at };
 });
+// --- Eliminar (borrado logico: el historial se conserva) ---
+const deleting = ref(false);
+const deleteError = ref('');
+const deleteBusy = ref(false);
+async function confirmDelete() {
+    deleteBusy.value = true;
+    deleteError.value = '';
+    try {
+        await api.delete(`/api/admin/devices/${route.params.id}`);
+        router.push({ name: 'devices' });
+    } catch (e) {
+        deleteError.value = errorMessage(e);
+    } finally {
+        deleteBusy.value = false;
+    }
+}
 const result = (e) => (e.success === null ? ['neutral', 'Informativo'] : e.success ? ['ok', 'Exitoso'] : ['bad', 'Fallido']);
 </script>
 
@@ -154,6 +175,7 @@ const result = (e) => (e.success === null ? ['neutral', 'Informativo'] : e.succe
                 <p class="sub"><span class="mono">{{ device.imei || 'Sin IMEI' }}</span> · {{ device.model || 'Telpo' }}<span v-if="device.label"> · {{ device.label }}</span></p>
             </div>
             <div class="actions">
+                <button class="btn danger" @click="deleting = true; deleteError = ''">Eliminar equipo</button>
                 <select v-model="cycle" aria-label="Periodo" v-if="usage">
                     <option v-for="c in usage.cycles" :key="c.key" :value="c.start">{{ c.label }}{{ c.is_current ? ' (actual)' : '' }}</option>
                 </select>
@@ -184,16 +206,16 @@ const result = (e) => (e.success === null ? ['neutral', 'Informativo'] : e.succe
         <section class="card" style="margin-bottom:14px">
             <header><h2>Señal de red</h2><span class="faint" v-if="device.signal?.checked_at">Última revisión {{ timeAgo(device.signal.checked_at) }}</span></header>
             <div class="sig-now">
-                <SignalDot :state="device.signal?.mobile ?? null" :reason="device.signal?.mobile_reason" label="Datos móviles" />
-                <SignalDot :state="device.signal?.wifi ?? null" :reason="device.signal?.wifi_reason" label="Wi-Fi" />
+                <SignalDot :state="device.signal?.mobile ?? null" :reason="device.signal?.mobile_reason" :at="device.signal?.checked_at" label="Datos móviles" />
+                <SignalDot :state="device.signal?.wifi ?? null" :reason="device.signal?.wifi_reason" :at="device.signal?.checked_at" label="Wi-Fi" />
             </div>
             <p class="faint" style="margin:6px 0 12px">La Telpo revisa su conexión cada 10 minutos (:00, :10, :20…). Verde: estable · Amarillo: intermitente · Rojo: apagada, con problemas o sin datos. Si la Telpo estuvo sin red, sus revisiones llegan cuando vuelve a sincronizar.</p>
             <div v-if="signalError" class="alert error" role="alert">{{ signalError }} <button class="btn sm" @click="loadSignal">Reintentar</button></div>
             <template v-else>
                 <div class="strip-label">Datos móviles · últimas 24 h</div>
-                <div class="strip"><span v-for="c in signalStrip.mobile" :key="'m' + c.key" class="cell" :class="c.cls" :title="c.title"></span></div>
+                <div class="strip"><span v-for="c in signalStrip.mobile" :key="'m' + c.key" class="cell" :class="[c.cls, c.edge]" :data-tip="c.tip" :aria-label="c.tip"></span></div>
                 <div class="strip-label">Wi-Fi · últimas 24 h</div>
-                <div class="strip"><span v-for="c in signalStrip.wifi" :key="'w' + c.key" class="cell" :class="c.cls" :title="c.title"></span></div>
+                <div class="strip"><span v-for="c in signalStrip.wifi" :key="'w' + c.key" class="cell" :class="[c.cls, c.edge]" :data-tip="c.tip" :aria-label="c.tip"></span></div>
                 <p class="faint" v-if="signalData?.summary?.count" style="margin-top:8px">
                     Datos móviles: {{ signalData.summary.mobile.ok }} % estable, {{ signalData.summary.mobile.unstable }} % intermitente, {{ signalData.summary.mobile.problem }} % con problemas ·
                     Wi-Fi: {{ signalData.summary.wifi.ok }} % estable, {{ signalData.summary.wifi.unstable }} % intermitente, {{ signalData.summary.wifi.problem }} % con problemas
@@ -224,24 +246,36 @@ const result = (e) => (e.success === null ? ['neutral', 'Informativo'] : e.succe
             </header>
             <div v-if="passesError" class="alert error" role="alert">{{ passesError }}</div>
             <template v-else-if="passes">
-                <p class="muted" style="margin-top:0">{{ passes.total }} avisos en {{ passes.distinct }} {{ passes.distinct === 1 ? 'tope' : 'topes' }} · del {{ passes.range.from }} al {{ passes.range.to }}</p>
+                <p class="muted" style="margin-top:0">{{ passes.total }} {{ passes.total === 1 ? 'paso' : 'pasos' }} por {{ passes.distinct }} {{ passes.distinct === 1 ? 'tope' : 'topes' }} · del {{ passes.range.from }} al {{ passes.range.to }}</p>
                 <div class="table-wrap" v-if="passes.by_bump.length">
                     <table>
-                        <thead><tr><th>Tope</th><th class="num">Veces</th><th>Primera vez</th><th>Última vez</th></tr></thead>
+                        <thead><tr><th>Tope</th><th class="num">Veces</th><th class="num">Vel. máx.</th><th class="num">Vel. prom.</th><th>Primera vez</th><th>Última vez</th><th></th></tr></thead>
                         <tbody>
                             <tr v-for="b in passes.by_bump" :key="b.bump_id">
-                                <td><strong>{{ b.name }}</strong> <span v-if="b.removed" class="faint">(eliminado de la lista)</span></td>
-                                <td class="num">{{ b.passes }}</td><td>{{ formatDateTime(b.first_at) }}</td><td>{{ formatDateTime(b.last_at) }}</td>
+                                <td><strong>{{ b.name }}</strong></td>
+                                <td class="num">{{ b.passes }}</td>
+                                <td class="num">{{ b.max_speed_kmh != null ? b.max_speed_kmh + ' km/h' : '—' }}</td>
+                                <td class="num">{{ b.avg_speed_kmh != null ? b.avg_speed_kmh + ' km/h' : '—' }}</td>
+                                <td>{{ formatDateTime(b.first_at) }}</td><td>{{ formatDateTime(b.last_at) }}</td>
+                                <td><a v-if="b.latitude != null" :href="`https://www.google.com/maps?q=${b.latitude},${b.longitude}`" target="_blank" rel="noopener noreferrer">Mapa</a></td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
                 <p v-else class="empty">Sin avisos de topes en este rango. Si el equipo debería haber pasado por alguno, revisa que el GPS esté activo arriba.</p>
                 <details v-if="passes.recent.length" style="margin-top:10px">
-                    <summary class="muted">Últimos avisos</summary>
-                    <div class="table-wrap"><table><tbody>
-                        <tr v-for="(r, i) in passes.recent" :key="i"><td>{{ formatDateTime(r.at) }}</td><td>{{ r.name }}</td><td class="faint">{{ r.distance_m != null ? r.distance_m + ' m' : '' }}</td></tr>
-                    </tbody></table></div>
+                    <summary class="muted">Cada paso (hora, velocidad y qué vez del día)</summary>
+                    <div class="table-wrap"><table>
+                        <thead><tr><th>Fecha y hora</th><th>Tope</th><th class="num">Velocidad al pasar</th><th class="num">Vez del día</th></tr></thead>
+                        <tbody>
+                            <tr v-for="(r, i) in passes.recent" :key="i">
+                                <td>{{ formatDateTime(r.at) }}</td><td>{{ r.name }}</td>
+                                <td class="num">{{ r.speed_kmh != null ? r.speed_kmh + ' km/h' : (r.approach_kmh != null ? r.approach_kmh + ' km/h (al aviso)' : '—') }}</td>
+                                <td class="num">{{ r.pass_no }}</td>
+                            </tr>
+                        </tbody>
+                    </table></div>
+                    <p class="faint">Hasta los últimos 60 pasos. El historial completo está en <router-link to="/bump-passes">Pasos por topes</router-link>.</p>
                 </details>
             </template>
         </section>
@@ -279,13 +313,33 @@ const result = (e) => (e.success === null ? ['neutral', 'Informativo'] : e.succe
             <p v-else class="empty">Este equipo aún no reporta eventos.</p>
         </section>
     </template>
+
+    <Modal v-if="deleting" title="Eliminar equipo" @close="deleting = false">
+        <div v-if="deleteError" class="alert error" role="alert">{{ deleteError }}</div>
+        <p>¿Eliminar la unidad <strong>{{ device?.unit_number || 'sin asignar' }}</strong> de la lista?</p>
+        <p class="muted">Su historial (eventos, consumo y pasos por topes) se conserva en la base de datos. Si ese aparato vuelve a conectarse, reaparece con su historial.</p>
+        <template #footer>
+            <button class="btn" @click="deleting = false">Cancelar</button>
+            <button class="btn danger" :disabled="deleteBusy" @click="confirmDelete">{{ deleteBusy ? 'Eliminando…' : 'Eliminar' }}</button>
+        </template>
+    </Modal>
 </template>
 
 <style scoped>
 .sig-now { display: flex; flex-wrap: wrap; gap: 20px; margin: 4px 0; }
 .strip-label { font-size: 13px; margin: 10px 0 4px; }
 .strip { display: grid; grid-template-columns: repeat(144, minmax(0, 1fr)); gap: 1px; }
-.cell { height: 20px; border-radius: 1px; background: #8a8f98; opacity: 0.45; }
+.cell { position: relative; height: 20px; border-radius: 1px; background: #8a8f98; opacity: 0.45; }
+/* Globo instantaneo con la hora del registro (el title nativo tarda en salir). */
+.cell:hover { outline: 2px solid currentColor; outline-offset: 0; z-index: 3; }
+.cell::after {
+    content: attr(data-tip); display: none; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    white-space: nowrap; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.3; pointer-events: none;
+    background: #1b1f27; color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+.cell:hover::after { display: block; }
+.cell.l::after { left: auto; right: 0; transform: none; }
+.cell.r::after { left: 0; transform: none; }
 .cell.s0 { background: #1f9d4c; opacity: 1; }
 .cell.s1 { background: #c98a00; opacity: 1; }
 .cell.s2 { background: #d1242f; opacity: 1; }

@@ -17,6 +17,8 @@ enum EventType: string
     case SyncError = 'sync_error';
     case BumpAlert = 'bump_alert';
     case TempPasswordUsed = 'temp_password_used';
+    // Paso por un tope con su velocidad. No se guarda en device_events sino en bump_passes.
+    case BumpPass = 'bump_pass';
 
     public function label(): string
     {
@@ -33,6 +35,7 @@ enum EventType: string
             self::SyncError => 'Error de sincronización',
             self::BumpAlert => 'Aviso de tope',
             self::TempPasswordUsed => 'Contraseña temporal usada',
+            self::BumpPass => 'Paso por tope',
         };
     }
 

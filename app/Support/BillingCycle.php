@@ -6,9 +6,9 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Periodo de consumo de 1 mes. Inicia el dia de corte (por defecto 20) a las 00:00 hora local y
+ * Periodo de consumo de 1 mes. Inicia el dia de corte (por defecto 21) a las 00:00 hora local y
  * termina justo antes del siguiente corte. $end es EXCLUSIVO (00:00 del siguiente corte).
- * Ejemplo con corte 20: 20 oct 2026 00:00 -> 20 nov 2026 00:00 (se muestra "20 oct - 19 nov").
+ * Ejemplo con corte 21: 21 nov 2026 00:00 -> 21 dic 2026 00:00 (se muestra "21 nov - 20 dic").
  */
 final class BillingCycle
 {
@@ -20,7 +20,7 @@ final class BillingCycle
     public static function cutoffDay(): int
     {
         // Maximo 28 para que el dia exista en todos los meses.
-        return max(1, min(28, (int) config('telpo.billing_cutoff_day', 20)));
+        return max(1, min(28, (int) config('telpo.billing_cutoff_day', 21)));
     }
 
     public static function timezone(): string

@@ -38,6 +38,8 @@ class DeviceResource extends JsonResource
                 && (int) $this->temp_secret_acked_version >= (int) $this->temp_secret_version,
             'status' => $this->status,
             'app_version' => $this->app_version,
+            'app_version_code' => $this->app_version_code,
+            'sim_read_status' => $this->sim_read_status,
             'nfc_enabled' => $this->nfc_enabled,
             'camera_ok' => $this->camera_ok,
             'is_device_owner' => $this->is_device_owner,

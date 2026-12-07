@@ -11,8 +11,10 @@ use App\Http\Controllers\Admin\DeviceBumpPassController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\ExportController;
+use App\Http\Controllers\Admin\KioskVersionController;
 use App\Http\Controllers\Admin\MapConfigController;
 use App\Http\Controllers\Admin\SpeedBumpController;
+use App\Http\Controllers\Admin\SyncNowController;
 use App\Http\Controllers\Admin\TempCodeController;
 use App\Http\Controllers\Admin\UsageAlertController;
 use App\Http\Controllers\Admin\UsageController;
@@ -29,6 +31,8 @@ Route::prefix('api/admin')->group(function () {
         Route::get('dashboard', DashboardController::class);
 
         Route::get('devices', [DeviceController::class, 'index']);
+        // "Sincronizar ahora" para toda la flota (la ruta fija va antes que las de {device}).
+        Route::post('devices/sync-now', SyncNowController::class)->middleware('throttle:6,1');
         Route::get('devices/{device}', [DeviceController::class, 'show']);
         Route::patch('devices/{device}', [DeviceController::class, 'update']);
         Route::delete('devices/{device}', [DeviceController::class, 'destroy']);
@@ -46,6 +50,10 @@ Route::prefix('api/admin')->group(function () {
         // Version de la app de cobro por unidad y version objetivo.
         Route::get('app-versions', [AppVersionController::class, 'index']);
         Route::put('app-versions/target', [AppVersionController::class, 'updateTarget']);
+
+        // Version del kiosko (esta app launcher) por unidad y version objetivo.
+        Route::get('kiosk-versions', [KioskVersionController::class, 'index']);
+        Route::put('kiosk-versions/target', [KioskVersionController::class, 'updateTarget']);
 
         // Alertas de consumo del paquete de datos. Las rutas fijas van antes que las que llevan {alert}.
         Route::get('usage-alerts', [UsageAlertController::class, 'index']);

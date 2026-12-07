@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api, { errorMessage, fieldErrors } from '../lib/api';
 import { useList } from '../lib/useList';
@@ -12,10 +12,45 @@ import ExportModal from '../components/ExportModal.vue';
 
 const route = useRoute();
 const router = useRouter();
-const { filters, rows, meta, extra, loading, error, load, setPage, reset } = useList('/api/admin/devices', {
+// La lista se actualiza sola cada 2 minutos (en silencio, sin perder filtros ni pagina).
+const REFRESH_MS = 120_000;
+const { filters, rows, meta, extra, loading, error, updatedAt, load, refresh, setPage, reset } = useList('/api/admin/devices', {
     q: '', status: '', unit: '', online: '', signal: '', nfc: route.query.nfc === 'problem' ? 'problem' : '',
     sort: 'unit_number', dir: 'asc', per_page: 15,
-});
+}, { refreshMs: REFRESH_MS });
+
+// --- Sincronizar ahora (toda la flota) ---
+// La web sube un contador global; cada Telpo lo ve en su siguiente pulso (~2 min) y sincroniza.
+const sync = computed(() => extra.value.sync ?? null);
+const syncing = ref(false);
+const syncError = ref('');
+async function syncNow() {
+    syncing.value = true;
+    syncError.value = '';
+    try {
+        const { data } = await api.post('/api/admin/devices/sync-now');
+        extra.value = { ...extra.value, sync: data.sync };
+    } catch (e) {
+        syncError.value = errorMessage(e);
+    } finally {
+        syncing.value = false;
+    }
+}
+// Mientras la orden siga en curso se consulta cada 10 s para ver como responden los equipos.
+let fast = null;
+watch(() => sync.value?.pending, (pending) => {
+    clearInterval(fast);
+    fast = pending ? setInterval(() => { if (!document.hidden) refresh(); }, 10_000) : null;
+}, { immediate: true });
+onBeforeUnmount(() => clearInterval(fast));
+
+const clock = (d) => (d ? d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+
+// Por que la Telpo no pudo leer la SIM (se muestra cuando no hay numero ni ICCID).
+const SIM_STATUS = {
+    ok: 'Sin número en la SIM', no_permission: 'Sin permiso de lectura', sim_absent: 'Sin SIM',
+    not_ready: 'SIM no lista', hidden: 'La ROM no entrega el dato', no_telephony: 'Sin telefonía',
+};
 
 const exporting = ref(false);
 const editing = ref(null);
@@ -85,8 +120,20 @@ const exportFilters = () => ({ q: filters.q, status: filters.status, unit: filte
             <h1>Equipos</h1>
             <p class="sub">Cada Telpo se identifica por su IMEI. La unidad se asigna aquí o desde la app del equipo.</p>
         </div>
-        <div class="actions"><button class="btn" @click="exporting = true">Exportar</button></div>
+        <div class="actions">
+            <button class="btn primary" :disabled="syncing || sync?.pending" :title="'Pide a todas las Telpo sincronizar y leer de nuevo su SIM (número e ICCID)'" @click="syncNow">
+                {{ syncing ? 'Enviando…' : sync?.pending ? 'Sincronizando…' : 'Sincronizar ahora' }}
+            </button>
+            <button class="btn" @click="exporting = true">Exportar</button>
+        </div>
     </div>
+
+    <div v-if="syncError" class="alert error" role="alert">{{ syncError }}</div>
+    <p class="sub" style="margin:0 0 12px">
+        <template v-if="sync?.pending"><strong>Sincronizando:</strong> {{ sync.done }} de {{ sync.total }} equipos ya respondieron. Los que no tienen conexión responden al reconectar.</template>
+        <template v-else-if="sync?.seq">Última orden de sincronización {{ timeAgo(sync.requested_at) }}: {{ sync.done }} de {{ sync.total }} equipos respondieron.</template>
+        <span class="faint"> Actualizado {{ clock(updatedAt) }} · se refresca solo cada 2 minutos.</span>
+    </p>
 
     <div class="filters">
         <div class="field"><label for="q">Buscar</label><input id="q" type="search" v-model="filters.q" placeholder="IMEI, unidad, serie o etiqueta" maxlength="60" /></div>
@@ -111,6 +158,7 @@ const exportFilters = () => ({ q: filters.q, status: filters.status, unit: filte
                 <tr>
                     <th class="sortable" @click="sortBy('unit_number')">Unidad{{ arrow('unit_number') }}</th>
                     <th class="sortable" @click="sortBy('imei')">IMEI{{ arrow('imei') }}</th>
+                    <th title="Número de la línea e ICCID de la SIM">SIM / línea</th>
                     <th>Estado</th>
                     <th>NFC</th>
                     <th>Cámara</th>
@@ -121,10 +169,15 @@ const exportFilters = () => ({ q: filters.q, status: filters.status, unit: filte
                 </tr>
             </thead>
             <tbody>
-                <tr v-if="loading"><td colspan="9"><div class="skeleton"></div></td></tr>
+                <tr v-if="loading"><td colspan="10"><div class="skeleton"></div></td></tr>
                 <tr v-for="d in rows" v-else :key="d.id" class="clickable" @click="open(d)">
                     <td><strong>{{ d.unit_number || '—' }}</strong><div v-if="d.label" class="faint">{{ d.label }}</div></td>
                     <td class="mono">{{ d.imei || 'Sin IMEI' }}</td>
+                    <td>
+                        <div v-if="d.phone_number" class="mono">{{ d.phone_number }}</div>
+                        <div v-if="d.sim_iccid" class="mono faint" title="ICCID de la SIM">{{ d.sim_iccid }}</div>
+                        <span v-if="!d.phone_number && !d.sim_iccid" class="faint">{{ SIM_STATUS[d.sim_read_status] ?? 'Sin lectura' }}</span>
+                    </td>
                     <td><StatusBadge :kind="statusInfo(d.status)[0]" :text="statusInfo(d.status)[1]" /> <StatusBadge v-if="d.online" kind="ok" text="En línea" /></td>
                     <td><StatusBadge v-if="d.nfc_enabled === null" text="Sin dato" /><StatusBadge v-else :kind="d.nfc_enabled ? 'ok' : 'bad'" :text="d.nfc_enabled ? 'Activo' : 'Apagado'" /></td>
                     <td><StatusBadge v-if="d.camera_ok === null" text="Sin dato" /><StatusBadge v-else :kind="d.camera_ok ? 'ok' : 'bad'" :text="d.camera_ok ? 'Disponible' : 'Bloqueada'" /></td>

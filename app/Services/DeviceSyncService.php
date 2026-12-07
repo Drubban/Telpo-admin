@@ -11,6 +11,7 @@ use App\Support\BillingCycle;
 use App\Support\BumpCatalog;
 use App\Support\Ms;
 use App\Support\Signal;
+use App\Support\SyncCommand;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -64,6 +65,8 @@ class DeviceSyncService
                     'updated_at_ms' => Ms::of($device->unit_updated_at),
                 ],
                 'imei_conflict' => $imeiConflict,
+                // Contador de "Sincronizar ahora": la Telpo lo guarda para no repetir la misma orden.
+                'sync_seq' => SyncCommand::seq(),
                 'cutoff_day' => BillingCycle::cutoffDay(),
                 'server_time_ms' => Ms::of($now),
             ];
@@ -125,6 +128,16 @@ class DeviceSyncService
                 $device->{$field} = $p[$field];
             }
         }
+        // Codigo de version del kiosko (para compararlo con la version objetivo) y estado de lectura de la SIM.
+        if (isset($p['app_version_code'])) {
+            $device->app_version_code = (int) $p['app_version_code'];
+        }
+        if (! empty($p['sim_read_status'])) {
+            $device->sim_read_status = $p['sim_read_status'];
+        }
+        // Esta sincronizacion cumple cualquier orden de "Sincronizar ahora" pedida hasta ahora.
+        $device->sync_seq_acked = SyncCommand::seq();
+
         foreach (['nfc_enabled', 'camera_ok', 'is_device_owner'] as $flag) {
             if (array_key_exists($flag, $p) && $p[$flag] !== null) {
                 $device->{$flag} = (bool) $p[$flag];

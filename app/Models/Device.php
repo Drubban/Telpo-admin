@@ -91,6 +91,30 @@ class Device extends Model
     }
 
     /**
+     * Estado del kiosko frente a la version objetivo ($targetCode): current (al dia), outdated
+     * (desactualizado) o unknown (sin conexion aun, o la flota todavia no reporta codigo de version).
+     */
+    public function scopeKioskState(Builder $query, string $state, ?int $targetCode): Builder
+    {
+        if ($targetCode === null) {
+            return match ($state) {
+                'unknown' => $query->where(fn ($w) => $w->whereNull('devices.last_seen_at')->orWhereNull('devices.app_version_code')),
+                'current' => $query->whereNotNull('devices.last_seen_at')->whereNotNull('devices.app_version_code'),
+                'outdated' => $query->whereRaw('1 = 0'),
+                default => $query,
+            };
+        }
+
+        return match ($state) {
+            'unknown' => $query->whereNull('devices.last_seen_at'),
+            'outdated' => $query->whereNotNull('devices.last_seen_at')
+                ->where(fn ($w) => $w->whereNull('devices.app_version_code')->orWhere('devices.app_version_code', '<', $targetCode)),
+            'current' => $query->whereNotNull('devices.last_seen_at')->where('devices.app_version_code', '>=', $targetCode),
+            default => $query,
+        };
+    }
+
+    /**
      * Filtros comunes de tablas y exportes. Todo va con parametros; el texto libre se escapa para
      * LIKE y las columnas de orden salen de una lista cerrada.
      *

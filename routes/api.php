@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Device\EnrollController;
+use App\Http\Controllers\Device\PulseController;
 use App\Http\Controllers\Device\SyncController;
 use App\Http\Controllers\Widget\SummaryController;
 use Illuminate\Support\Facades\Route;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1/device')->group(function () {
     Route::post('enroll', EnrollController::class)->middleware('throttle:device-enroll');
     Route::post('sync', SyncController::class)->middleware(['throttle:device-sync', 'device']);
+    // Pulso ligero cada ~2 min: marca al equipo conectado y avisa si hay "Sincronizar ahora" pendiente.
+    Route::post('pulse', PulseController::class)->middleware(['throttle:device-pulse', 'device']);
 });
 
 // Resumen de solo lectura para widgets de escritorio (Rainmeter / Lumen). Apagado si no hay

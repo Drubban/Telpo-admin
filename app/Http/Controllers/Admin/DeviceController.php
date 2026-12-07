@@ -10,6 +10,7 @@ use App\Models\AuditLog;
 use App\Models\Device;
 use App\Support\BillingCycle;
 use App\Support\BumpCatalog;
+use App\Support\SyncCommand;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class DeviceController extends Controller
         $page = $query->paginate((int) ($request->validated('per_page') ?? 15))->withQueryString();
 
         return DeviceResource::collection($page)
-            ->additional(['cycle' => $cycle->toArray(), 'units' => $this->units()])
+            ->additional(['cycle' => $cycle->toArray(), 'units' => $this->units(), 'sync' => SyncCommand::status()])
             ->response();
     }
 

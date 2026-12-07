@@ -26,6 +26,13 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by($token !== '' ? hash('sha256', $token) : $request->ip());
         });
 
+        // Pulso: uno cada ~2 min por Telpo; 20/min deja margen para reintentos y reinicios.
+        RateLimiter::for('device-pulse', function (Request $request) {
+            $token = (string) $request->bearerToken();
+
+            return Limit::perMinute(20)->by($token !== '' ? hash('sha256', $token) : $request->ip());
+        });
+
         // Widget de escritorio: consulta cada pocos minutos; 30/min por IP deja margen y frena abusos.
         RateLimiter::for('widget', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
 

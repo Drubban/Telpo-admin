@@ -9,6 +9,7 @@ const routes = [
     // El parametro es el hash del equipo, nunca el ID numerico.
     { path: '/devices/:id', name: 'device', component: () => import('./pages/DeviceDetailPage.vue'), meta: { title: 'Equipo' } },
     { path: '/app-versions', name: 'app-versions', component: () => import('./pages/AppVersionsPage.vue'), meta: { title: 'Versión de la app de cobro' } },
+    { path: '/kiosk-versions', name: 'kiosk-versions', component: () => import('./pages/KioskVersionsPage.vue'), meta: { title: 'Versión del kiosko' } },
     { path: '/alerts', name: 'alerts', component: () => import('./pages/AlertsPage.vue'), meta: { title: 'Alertas de consumo' } },
     { path: '/bumps', name: 'bumps', component: () => import('./pages/BumpsPage.vue'), meta: { title: 'Topes' } },
     { path: '/bump-passes', name: 'bump-passes', component: () => import('./pages/BumpPassesPage.vue'), meta: { title: 'Pasos por topes' } },

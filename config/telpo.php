@@ -81,9 +81,14 @@ return [
     // reconstruir accidentes). El registro de pasos por topes (bump_passes) nunca se borra.
     'retention_days' => (int) env('TELPO_RETENTION_DAYS', 0),
 
-    // Clave de Google Maps (API de JavaScript) para el mapa de topes. Vacia = se muestra el mapa
-    // incrustado sencillo de un solo tope, sin clave.
-    'google_maps_key' => env('TELPO_GOOGLE_MAPS_KEY'),
+    // Token publico de Mapbox (empieza con "pk.") para el mapa de topes. Vacio = se muestra un
+    // plano simple sin mapa de fondo. Restringelo por URL en tu cuenta de Mapbox.
+    'mapbox_token' => env('TELPO_MAPBOX_TOKEN'),
+    // Estilo de calles del mapa (el boton "Satelite" usa satellite-streets-v12).
+    'mapbox_style' => env('TELPO_MAPBOX_STYLE', 'mapbox://styles/mapbox/streets-v12'),
+
+    // Paquete Android del kiosko (esta app launcher); sirve para mostrarlo en la vista de versiones.
+    'kiosk_app_package' => env('TELPO_KIOSK_APP_PACKAGE', 'com.empresa.telpo'),
 
     // Limite de filas para exportar a PDF (CSV y XLSX no tienen limite practico).
     'pdf_max_rows' => 5000,

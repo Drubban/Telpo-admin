@@ -26,6 +26,8 @@ class SyncRequest extends FormRequest
             'sim_iccid' => ['nullable', 'string', 'regex:/^\d{18,22}$/'],
             'model' => ['nullable', 'string', 'max:64'],
             'app_version' => ['nullable', 'string', 'max:32'],
+            'app_version_code' => ['nullable', 'integer', 'min:0', 'max:2000000000'],
+            'sim_read_status' => ['nullable', 'string', 'in:ok,hidden,no_permission,sim_absent,not_ready,no_telephony'],
             'nfc_enabled' => ['nullable', 'boolean'],
             'camera_ok' => ['nullable', 'boolean'],
             'is_device_owner' => ['nullable', 'boolean'],

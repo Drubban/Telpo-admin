@@ -11,6 +11,7 @@ use App\Models\Device;
 use App\Support\BillingCycle;
 use App\Support\BumpCatalog;
 use App\Support\SyncCommand;
+use App\Support\UsageBand;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -113,6 +114,7 @@ class DeviceController extends Controller
             $days[] = [
                 'day' => (string) $row->day,
                 'bytes' => max(0, $total - $previous),
+                'percent' => UsageBand::percent(max(0, $total - $previous)),
                 'cumulative_bytes' => $total,
             ];
             $previous = $total;

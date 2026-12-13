@@ -73,6 +73,36 @@ class Device extends Model
     }
 
     /**
+     * Agrega day_total (acumulado al cierre de $day) y day_bytes (consumo de ese dia = acumulado
+     * del dia menos el ultimo acumulado anterior del periodo). day_bytes es NULL si el equipo no
+     * reporto ese dia. Se usa despues de withCycleBytes().
+     */
+    public function scopeWithDayBytes(Builder $query, string $periodStart, string $day): Builder
+    {
+        $current = DB::table('data_usage_daily')
+            ->select('device_id', DB::raw('MAX(total_bytes) AS day_total'))
+            ->where('period_start', $periodStart)
+            ->where('day', $day)
+            ->groupBy('device_id');
+
+        // Los acumulados no bajan dentro del periodo, asi que el maximo anterior es el ultimo.
+        $previous = DB::table('data_usage_daily')
+            ->select('device_id', DB::raw('MAX(total_bytes) AS prev_total'))
+            ->where('period_start', $periodStart)
+            ->where('day', '<', $day)
+            ->groupBy('device_id');
+
+        return $query
+            ->leftJoinSub($current, 'day_cur', 'day_cur.device_id', '=', 'devices.id')
+            ->leftJoinSub($previous, 'day_prev', 'day_prev.device_id', '=', 'devices.id')
+            ->addSelect(DB::raw(
+                'CASE WHEN day_cur.day_total IS NULL THEN NULL '
+                .'WHEN day_cur.day_total > COALESCE(day_prev.prev_total, 0) THEN day_cur.day_total - COALESCE(day_prev.prev_total, 0) '
+                .'ELSE 0 END AS day_bytes'
+            ));
+    }
+
+    /**
      * Estado de la app de cobro frente a la version objetivo ($targetCode):
      * current (al dia), outdated (desactualizada), missing (no instalada), unknown (aun sin reporte).
      */

@@ -11,7 +11,15 @@ class DeviceResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        return [
+        // Solo la tabla de consumo con un dia elegido trae day_bytes (NULL = no reporto ese dia).
+        $attributes = $this->resource->getAttributes();
+        $day = [];
+        if (array_key_exists('day_bytes', $attributes)) {
+            $bytes = $attributes['day_bytes'] === null ? null : (int) $attributes['day_bytes'];
+            $day = ['day_bytes' => $bytes, 'day_percent' => $bytes === null ? null : UsageBand::percent($bytes)];
+        }
+
+        return $day + [
             'id' => $this->getRouteKey(),
             'imei' => $this->imei,
             'unit_number' => $this->unit_number,

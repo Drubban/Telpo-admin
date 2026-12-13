@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api, { errorMessage } from '../lib/api';
-import { formatBytes, toMb, formatDateTime, timeAgo, todayLocal } from '../lib/format';
+import { formatBytes, toMb, formatDay, formatDateTime, timeAgo, todayLocal } from '../lib/format';
 import TrendChart from '../components/TrendChart.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import SignalDot from '../components/SignalDot.vue';
@@ -70,6 +70,8 @@ async function load() {
 onMounted(() => { load(); loadPasses(); loadSignal(); });
 watch(cycle, (v, old) => { if (old) load(); });
 
+// Tabla por día: lo más reciente primero.
+const dayRows = computed(() => [...(usage.value?.days ?? [])].reverse());
 const labels = computed(() => (usage.value?.days ?? []).map((d) => d.day));
 const series = computed(() => [{ name: 'Consumo diario', color: 'var(--s1)', values: (usage.value?.days ?? []).map((d) => toMb(d.bytes)) }]);
 const gpsInfo = (s) => ({
@@ -301,6 +303,20 @@ const result = (e) => (e.success === null ? ['neutral', 'Informativo'] : e.succe
         <section class="card" style="margin-bottom:14px">
             <header><h2>Consumo diario</h2><span class="faint">MB por día</span></header>
             <TrendChart kind="columns" :labels="labels" :series="series" :format="mbFormat" />
+            <div class="table-wrap" v-if="dayRows.length" style="margin-top:12px">
+                <table>
+                    <thead><tr><th>Día</th><th class="num">Consumo del día</th><th class="num">% del paquete</th><th class="num">Acumulado del periodo</th></tr></thead>
+                    <tbody>
+                        <tr v-for="d in dayRows" :key="d.day">
+                            <td>{{ formatDay(d.day, true) }}</td>
+                            <td class="num"><strong>{{ formatBytes(d.bytes) }}</strong></td>
+                            <td class="num">{{ d.percent === null ? '—' : d.percent.toFixed(1) + ' %' }}</td>
+                            <td class="num">{{ formatBytes(d.cumulative_bytes) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p v-else class="empty">Sin consumo reportado en este periodo.</p>
         </section>
 
         <section class="card">

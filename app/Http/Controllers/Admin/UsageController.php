@@ -9,6 +9,8 @@ use App\Models\Device;
 use App\Services\UsageAlertService;
 use App\Support\BillingCycle;
 use App\Support\UsageBand;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 /** Tabla de consumo por equipo en un periodo (la misma consulta de equipos, ordenada por consumo). */
@@ -25,15 +27,29 @@ class UsageController extends Controller
 
         $band = $request->validated('band');
 
-        $page = UsageBand::apply(Device::query()->withCycleBytes($cycle->key())->filter($filters), $band)
-            ->orderBy($column, $sort === null ? 'desc' : $dir)
+        // Dia elegido: solo vale si cae dentro del periodo (si no, se ignora y se ve el periodo completo).
+        $day = $request->validated('day');
+        if ($day !== null) {
+            $dayDate = CarbonImmutable::parse($day, BillingCycle::timezone())->startOfDay();
+            if ($dayDate->lessThan($cycle->start) || $dayDate->greaterThan($cycle->lastDay())) {
+                $day = null;
+            }
+        }
+        $withDay = fn (Builder $q) => $day === null ? $q : $q->withDayBytes($cycle->key(), $day);
+
+        // Con un dia elegido, el orden por omision es de mayor a menor consumo de ESE dia.
+        $orderBy = ($day !== null && $sort === null) ? 'day_bytes' : $column;
+        $orderDir = $sort === null ? 'desc' : $dir;
+
+        $page = UsageBand::apply($withDay(Device::query()->withCycleBytes($cycle->key()))->filter($filters), $band)
+            ->orderByRaw($orderBy === 'day_bytes' ? 'day_bytes DESC NULLS LAST' : "{$orderBy} {$orderDir}")
             ->orderBy('devices.id')
             ->paginate((int) ($request->validated('per_page') ?? 15))
             ->withQueryString();
 
         // Totales de todo el filtro (no solo de la pagina visible).
         // Conteo por categoria: sobre el filtro SIN la categoria, para que los chips sirvan de selector.
-        $all = Device::query()->withCycleBytes($cycle->key())->filter($filters)->get();
+        $all = $withDay(Device::query()->withCycleBytes($cycle->key()))->filter($filters)->get();
         $bandCounts = array_fill_keys(UsageBand::keys(), 0);
         foreach ($all as $d) {
             $bandCounts[(string) UsageBand::of((int) $d->cycle_bytes)]++;
@@ -61,6 +77,15 @@ class UsageController extends Controller
                     'reporting' => $totals->where('cycle_bytes', '>', 0)->count(),
                     'average_bytes' => $totals->count() ? intdiv($totalBytes, $totals->count()) : 0,
                     'elapsed_days' => $elapsed,
+                ],
+                // Resumen del dia elegido (null si se ve el periodo completo).
+                'day' => $day === null ? null : [
+                    'date' => $day,
+                    'total_bytes' => (int) $totals->sum('day_bytes'),
+                    'reporting' => $totals->whereNotNull('day_bytes')->count(),
+                    'devices' => $totals->count(),
+                    'average_bytes' => ($n = $totals->whereNotNull('day_bytes')->count()) > 0
+                        ? intdiv((int) $totals->sum('day_bytes'), $n) : 0,
                 ],
             ])
             ->response();

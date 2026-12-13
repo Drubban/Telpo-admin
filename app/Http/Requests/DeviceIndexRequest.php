@@ -26,6 +26,8 @@ class DeviceIndexRequest extends FormRequest
             'nfc' => ['nullable', Rule::in(['problem'])],
             'signal' => ['nullable', Rule::in(['mobile', 'wifi'])],
             'cycle' => ['nullable', 'date_format:Y-m-d'],
+            // Dia del que se quiere ver el consumo (solo lo usa la tabla de consumo).
+            'day' => ['nullable', 'date_format:Y-m-d'],
             'band' => ['nullable', Rule::in(UsageBand::keys())],
             'sort' => ['nullable', Rule::in(self::SORTABLE)],
             'dir' => ['nullable', Rule::in(['asc', 'desc'])],

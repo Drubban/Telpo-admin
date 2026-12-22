@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\CredentialKind;
+use App\Http\Controllers\Admin\AppUpdateController;
+use App\Http\Controllers\Admin\AppUpdateRunController;
 use App\Http\Controllers\Admin\AppVersionController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BumpPassController;
@@ -15,7 +17,9 @@ use App\Http\Controllers\Admin\KioskVersionController;
 use App\Http\Controllers\Admin\MapConfigController;
 use App\Http\Controllers\Admin\SpeedBumpController;
 use App\Http\Controllers\Admin\SyncNowController;
+use App\Http\Controllers\Admin\TailscaleImportController;
 use App\Http\Controllers\Admin\TempCodeController;
+use App\Http\Controllers\Admin\UpdateTargetController;
 use App\Http\Controllers\Admin\UsageAlertController;
 use App\Http\Controllers\Admin\UsageController;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +43,7 @@ Route::prefix('api/admin')->group(function () {
         Route::get('devices/{device}/usage', [DeviceController::class, 'usage']);
         Route::get('devices/{device}/bump-passes', DeviceBumpPassController::class);
         Route::get('devices/{device}/signal', [DeviceController::class, 'signal']);
+        Route::put('devices/{device}/tailscale-ip', [UpdateTargetController::class, 'update']);
 
         // Contrasenas temporales (15 min) para Configuracion y Reiniciar/Apagar.
         Route::post('devices/{device}/temp-codes/{kind}', [TempCodeController::class, 'store'])
@@ -54,6 +59,18 @@ Route::prefix('api/admin')->group(function () {
         // Version del kiosko (esta app launcher) por unidad y version objetivo.
         Route::get('kiosk-versions', [KioskVersionController::class, 'index']);
         Route::put('kiosk-versions/target', [KioskVersionController::class, 'updateTarget']);
+
+        // Actualizaciones del kiosko: se sube el APK y se instala por adb sobre Tailscale. Las rutas
+        // fijas (targets) van antes que las que llevan {update}.
+        Route::get('updates', [AppUpdateController::class, 'index']);
+        Route::get('updates/targets', [UpdateTargetController::class, 'index']);
+        Route::post('updates', [AppUpdateController::class, 'store'])->middleware('throttle:10,1');
+        Route::delete('updates/{update}', [AppUpdateController::class, 'destroy']);
+        Route::get('updates/{update}/runs', [AppUpdateRunController::class, 'index']);
+        Route::post('updates/{update}/runs', [AppUpdateRunController::class, 'store'])->middleware('throttle:12,1');
+        Route::post('updates/{update}/runs/cancel', [AppUpdateRunController::class, 'cancel']);
+        // CSV de Tailscale -> IP de cada equipo (vista previa o aplicar).
+        Route::post('tailscale/import', TailscaleImportController::class)->middleware('throttle:20,1');
 
         // Alertas de consumo del paquete de datos. Las rutas fijas van antes que las que llevan {alert}.
         Route::get('usage-alerts', [UsageAlertController::class, 'index']);

@@ -7,6 +7,7 @@ use App\Models\DataUsageDaily;
 use App\Models\Device;
 use App\Models\DeviceEvent;
 use App\Models\UsageAlert;
+use App\Support\Adb;
 use App\Support\BillingCycle;
 use App\Support\BumpCatalog;
 use App\Support\Ms;
@@ -54,12 +55,18 @@ class DeviceSyncService
                 ? $this->storeUsage($device, $payload['usage'], $now)
                 : 'none';
 
+            // Dias que el equipo estuvo sin sincronizar: se guarda su consumo dia por dia.
+            $historyAcked = $usageStatus === 'stored'
+                ? $this->storeUsageHistory($device, (array) $payload['usage'], $now)
+                : null;
+
             $signalAcked = $this->storeSignal($device, (array) ($payload['signal']['samples'] ?? []), $now);
 
             return [
                 'acked_events' => $acked,
                 'signal_acked_ms' => $signalAcked,
                 'usage' => $usageStatus,
+                'usage_history_acked_day' => $historyAcked,
                 'unit' => [
                     'number' => $device->unit_number,
                     'updated_at_ms' => Ms::of($device->unit_updated_at),
@@ -148,6 +155,18 @@ class DeviceSyncService
         if (! empty($p['phone_number'])) {
             $device->phone_number = $p['phone_number'];
             $device->phone_source = 'sim';
+        }
+
+        // IP de Tailscale que la Telpo ve en su VPN. Una IP pertenece a un solo equipo: si antes la tenia
+        // otro (IP reasignada), se le quita para no mandar actualizaciones al equipo equivocado.
+        if (! empty($p['tailscale_ip']) && Adb::isTailscaleIp($p['tailscale_ip'])) {
+            if ($device->tailscale_ip !== $p['tailscale_ip']) {
+                Device::withTrashed()->where('tailscale_ip', $p['tailscale_ip'])->where('id', '!=', $device->id)
+                    ->update(['tailscale_ip' => null, 'tailscale_ip_source' => null, 'tailscale_ip_at' => null]);
+            }
+            $device->tailscale_ip = $p['tailscale_ip'];
+            $device->tailscale_ip_source = 'app';
+            $device->tailscale_ip_at = $now;
         }
 
         // ICCID de la SIM (el numero impreso en la tarjeta): sirve para buscar la linea en la plataforma del operador.
@@ -507,5 +526,84 @@ class DeviceSyncService
         }
 
         return 'stored';
+    }
+    /**
+     * Guarda el consumo de los dias que el equipo estuvo sin sincronizar (apagado o sin VPN).
+     * Cada entrada trae el acumulado del periodo al cierre de ese dia, asi que el consumo diario
+     * sale de la diferencia entre dias. Solo se aceptan dias del periodo actual anteriores a hoy,
+     * y valores coherentes: no menores que el acumulado de un dia anterior ni mayores que el de un
+     * dia posterior ya guardado. Un dia ya guardado solo sube, nunca baja.
+     *
+     * @param  array<string, mixed>  $usage
+     * @return string|null ultimo dia del historial recibido (la Telpo lo usa para no reenviarlo)
+     */
+    private function storeUsageHistory(Device $device, array $usage, CarbonImmutable $now): ?string
+    {
+        $history = array_slice((array) ($usage['history'] ?? []), 0, 40);
+        if ($history === []) {
+            return null;
+        }
+
+        $sampledAt = $this->clampTime((int) ($usage['sampled_at_ms'] ?? Ms::of($now)), $now);
+        $cycle = BillingCycle::containing($sampledAt);
+        $today = $sampledAt->setTimezone(BillingCycle::timezone())->toDateString();
+        $first = $cycle->start->toDateString();
+
+        usort($history, fn ($a, $b) => strcmp((string) ($a['day'] ?? ''), (string) ($b['day'] ?? '')));
+
+        // Acumulados ya guardados del periodo, por dia (se van completando con lo que se acepta).
+        /** @var array<string, int> $known */
+        $known = DB::table('data_usage_daily')
+            ->where('device_id', $device->id)
+            ->where('period_start', $cycle->key())
+            ->pluck('total_bytes', 'day')
+            ->map(fn ($v) => (int) $v)
+            ->all();
+
+        $lastDay = null;
+        foreach ($history as $entry) {
+            $day = (string) ($entry['day'] ?? '');
+            if ($day < $first || $day >= $today) {
+                continue;
+            }
+            $lastDay = $day;
+
+            $rx = (int) ($entry['rx_bytes'] ?? 0);
+            $tx = (int) ($entry['tx_bytes'] ?? 0);
+            if ($rx < 0 || $tx < 0 || $rx > PHP_INT_MAX / 4 || $tx > PHP_INT_MAX / 4) {
+                continue;
+            }
+            $total = $rx + $tx;
+
+            $floor = 0;
+            $ceiling = null;
+            foreach ($known as $d => $t) {
+                if ($d < $day) {
+                    $floor = max($floor, $t);
+                } elseif ($d > $day) {
+                    $ceiling = $ceiling === null ? $t : min($ceiling, $t);
+                }
+            }
+            if ($total < $floor || ($ceiling !== null && $total > $ceiling)) {
+                continue;
+            }
+
+            $row = DataUsageDaily::firstOrNew([
+                'device_id' => $device->id,
+                'period_start' => $cycle->key(),
+                'day' => $day,
+            ]);
+            $isNew = ! $row->exists;
+            if ($isNew || $total > (int) $row->total_bytes) {
+                $row->rx_bytes = max((int) $row->rx_bytes, $rx);
+                $row->tx_bytes = max((int) $row->tx_bytes, $tx);
+                $row->total_bytes = max((int) $row->total_bytes, $total);
+                $row->reported_at = $now;
+                $row->save();
+            }
+            $known[$day] = (int) $row->total_bytes;
+        }
+
+        return $lastDay;
     }
 }

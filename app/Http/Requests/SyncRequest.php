@@ -54,11 +54,18 @@ class SyncRequest extends FormRequest
             'credential_versions' => ['nullable', 'array'],
             'credential_versions.*' => ['integer', 'min:0'],
             'events' => ['nullable', 'array', 'max:200'],
+            // IP de Tailscale del equipo: la web la usa para mandarle actualizaciones por adb.
+            'tailscale_ip' => ['nullable', 'ip'],
             'usage' => ['nullable', 'array'],
             'usage.period_start_ms' => ['required_with:usage', 'integer', 'min:1'],
             'usage.rx_bytes' => ['required_with:usage', 'integer', 'min:0'],
             'usage.tx_bytes' => ['required_with:usage', 'integer', 'min:0'],
             'usage.sampled_at_ms' => ['nullable', 'integer', 'min:1'],
+            // Acumulado del periodo al cierre de cada dia que paso sin sincronizar.
+            'usage.history' => ['nullable', 'array', 'max:40'],
+            'usage.history.*.day' => ['required_with:usage.history', 'date_format:Y-m-d'],
+            'usage.history.*.rx_bytes' => ['required_with:usage.history', 'integer', 'min:0'],
+            'usage.history.*.tx_bytes' => ['required_with:usage.history', 'integer', 'min:0'],
             'usage.apps' => ['nullable', 'array', 'max:30'],
             'usage.apps.*.package' => ['required_with:usage.apps', 'string', 'max:120'],
             'usage.apps.*.label' => ['nullable', 'string', 'max:80'],

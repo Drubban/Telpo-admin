@@ -90,6 +90,22 @@ return [
     // Paquete Android del kiosko (esta app launcher); sirve para mostrarlo en la vista de versiones.
     'kiosk_app_package' => env('TELPO_KIOSK_APP_PACKAGE', 'com.empresa.telpo'),
 
+    // Instalacion de actualizaciones del kiosko por adb sobre Tailscale (seccion "Actualizaciones").
+    // El servidor necesita adb (platform-tools) y que los equipos autoricen su llave adb.
+    'adb' => [
+        'path' => env('TELPO_ADB_PATH', 'adb'),
+        'port' => (int) env('TELPO_ADB_PORT', 5555),
+        // Actividad que se abre al terminar de instalar (equivale a "adb shell am start -n ...").
+        'activity' => env('TELPO_KIOSK_ACTIVITY', 'com.empresa.telpo/.MainActivity'),
+        'connect_timeout' => (int) env('TELPO_ADB_CONNECT_TIMEOUT', 25),
+        'install_timeout' => (int) env('TELPO_ADB_INSTALL_TIMEOUT', 420),
+        // Instalaciones en paralelo.
+        'workers' => max(1, (int) env('TELPO_ADB_WORKERS', 3)),
+    ],
+
+    // Tamano maximo del APK que se puede subir desde la web (MB). PHP tambien tiene su limite en php.ini.
+    'apk_max_mb' => (int) env('TELPO_APK_MAX_MB', 200),
+
     // Limite de filas para exportar a PDF (CSV y XLSX no tienen limite practico).
     'pdf_max_rows' => 5000,
 ];

@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AppUpdateRunController;
 use App\Http\Controllers\Admin\AppVersionController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BumpPassController;
+use App\Http\Controllers\Admin\BumpRecordingController;
 use App\Http\Controllers\Admin\BumpRouteController;
 use App\Http\Controllers\Admin\CredentialController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -84,6 +85,14 @@ Route::prefix('api/admin')->group(function () {
             ->whereIn('kind', CredentialKind::values());
 
         // Topes (reductores de velocidad). Las rutas fijas van antes que las que llevan {bump}.
+        // Recorridos grabados por una Telpo para descubrir topes (acelerometro + GPS).
+        Route::get('bump-recordings', [BumpRecordingController::class, 'index']);
+        Route::post('bump-recordings', [BumpRecordingController::class, 'store'])->middleware('throttle:20,1');
+        Route::get('bump-recordings/{recording}', [BumpRecordingController::class, 'show']);
+        Route::post('bump-recordings/{recording}/stop', [BumpRecordingController::class, 'stop']);
+        Route::post('bump-recordings/{recording}/accept', [BumpRecordingController::class, 'accept'])->middleware('throttle:60,1');
+        Route::post('bump-recordings/{recording}/discard', [BumpRecordingController::class, 'discard']);
+        Route::delete('bump-recordings/{recording}', [BumpRecordingController::class, 'destroy']);
         Route::get('speed-bumps', [SpeedBumpController::class, 'index']);
         Route::get('speed-bumps/map', [SpeedBumpController::class, 'map']);
         Route::post('speed-bumps/import', [SpeedBumpController::class, 'import']);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Device;
 
 use App\Http\Controllers\Controller;
+use App\Models\BumpRecording;
 use App\Models\Device;
 use App\Support\Ms;
 use App\Support\SyncCommand;
@@ -33,6 +34,28 @@ class PulseController extends Controller
         }
         Device::query()->whereKey($device->id)->update($updates);
 
-        return response()->json(['sync_seq' => $seq, 'server_time_ms' => Ms::of($now)]);
+        return response()->json([
+            'sync_seq' => $seq,
+            'server_time_ms' => Ms::of($now),
+            // Grabacion de recorrido pedida desde la web (null = no grabar). Se manda "segundos que
+            // faltan" y no una hora, para no depender de que el reloj del equipo este bien.
+            'recording' => $this->activeRecording($device, $now),
+        ]);
+    }
+
+    /** @return array{id: string, ends_in_s: int}|null */
+    private function activeRecording(Device $device, CarbonImmutable $now): ?array
+    {
+        $rec = BumpRecording::query()
+            ->where('device_id', $device->id)
+            ->where('status', BumpRecording::ACTIVE)
+            ->where('ends_at', '>', $now)
+            ->latest('id')
+            ->first();
+
+        return $rec === null ? null : [
+            'id' => $rec->getRouteKey(),
+            'ends_in_s' => max(1, (int) $now->diffInSeconds($rec->ends_at, false)),
+        ];
     }
 }

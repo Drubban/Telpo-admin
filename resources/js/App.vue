@@ -36,6 +36,7 @@ async function signOut() {
                 <router-link to="/kiosk-versions">Versión del kiosko</router-link>
                 <router-link to="/updates">Actualizaciones</router-link>
                 <router-link to="/bumps">Topes</router-link>
+                <router-link to="/bump-recordings">Recorridos</router-link>
                 <router-link to="/bump-passes">Pasos por topes</router-link>
                 <router-link to="/logs">Registro de eventos</router-link>
                 <router-link to="/passwords">Contraseñas</router-link>

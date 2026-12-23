@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Device\EnrollController;
 use App\Http\Controllers\Device\PulseController;
+use App\Http\Controllers\Device\RecordingController;
 use App\Http\Controllers\Device\SyncController;
 use App\Http\Controllers\Widget\SummaryController;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +13,8 @@ Route::prefix('v1/device')->group(function () {
     Route::post('sync', SyncController::class)->middleware(['throttle:device-sync', 'device']);
     // Pulso ligero cada ~2 min: marca al equipo conectado y avisa si hay "Sincronizar ahora" pendiente.
     Route::post('pulse', PulseController::class)->middleware(['throttle:device-pulse', 'device']);
+    // Lotes de un recorrido grabado (traza GPS y golpes del acelerometro). Solo mientras se graba.
+    Route::post('recording', RecordingController::class)->middleware(['throttle:device-sync', 'device']);
 });
 
 // Resumen de solo lectura para widgets de escritorio (Rainmeter / Lumen). Apagado si no hay

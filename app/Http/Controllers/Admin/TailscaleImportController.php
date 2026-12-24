@@ -7,6 +7,7 @@ use App\Http\Requests\TailscaleImportRequest;
 use App\Models\AuditLog;
 use App\Models\Device;
 use App\Support\TailscaleCsv;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -75,7 +76,7 @@ class TailscaleImportController extends Controller
             $device = $found[0];
             $protected = $device->tailscale_ip_source === 'app'
                 && $device->tailscale_ip_at !== null
-                && $device->tailscale_ip_at->gt(now()->subDays(self::APP_IP_FRESH_DAYS))
+                && Carbon::parse($device->tailscale_ip_at)->gt(now()->subDays(self::APP_IP_FRESH_DAYS))
                 && $device->tailscale_ip !== $best['ip'];
             $changes = $device->tailscale_ip !== $best['ip'] && ! $protected;
 

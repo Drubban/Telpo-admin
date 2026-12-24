@@ -8,6 +8,7 @@ use App\Models\Device;
 use App\Support\Ms;
 use App\Support\SyncCommand;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -46,12 +47,20 @@ class PulseController extends Controller
     /** @return array{id: string, ends_in_s: int}|null */
     private function activeRecording(Device $device, CarbonImmutable $now): ?array
     {
-        $rec = BumpRecording::query()
-            ->where('device_id', $device->id)
-            ->where('status', BumpRecording::ACTIVE)
-            ->where('ends_at', '>', $now)
-            ->latest('id')
-            ->first();
+        // Plan de degradacion: si la tabla aun no existe (falta correr migrate) o la consulta falla, el
+        // pulso sigue funcionando igual y simplemente no hay orden de grabar.
+        try {
+            $rec = BumpRecording::query()
+                ->where('device_id', $device->id)
+                ->where('status', BumpRecording::ACTIVE)
+                ->where('ends_at', '>', $now)
+                ->latest('id')
+                ->first();
+        } catch (QueryException $e) {
+            report($e);
+
+            return null;
+        }
 
         return $rec === null ? null : [
             'id' => $rec->getRouteKey(),

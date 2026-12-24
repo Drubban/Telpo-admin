@@ -18,7 +18,7 @@ class BumpRecording extends Model
 
     public const FINISHED = 'finished';
 
-    protected $fillable = ['device_id', 'name', 'status', 'started_at', 'ends_at', 'finished_at', 'created_by'];
+    protected $fillable = ['device_id', 'name', 'status', 'started_at', 'ends_at', 'finished_at', 'created_by', 'diag'];
 
     protected function casts(): array
     {

@@ -172,6 +172,40 @@ async function discard() {
     } catch (e) { error.value = errorMessage(e); }
 }
 
+// --- Diagnostico de la unidad (por que si o por que no salen golpes) ---
+const diagInfo = computed(() => {
+    const d = current.value?.diag;
+    if (!d) return null;
+    const nums = [
+        `lecturas del sensor: ${d.samples ?? 0} (${d.hz ?? 0} por segundo)`,
+        `vertical máx.: ${d.max_v ?? 0} m/s²`,
+        `golpes detectados: ${d.detected ?? 0}`,
+        `guardados: ${d.saved ?? 0}`,
+        `descartados sin GPS reciente: ${d.no_fix ?? 0}`,
+        `descartados por velocidad (fuera de 5 a 70 km/h): ${d.speed_out ?? 0}`,
+    ];
+    if (d.last_kmh !== undefined && d.last_kmh !== null) nums.push(`última velocidad con golpe: ${d.last_kmh} km/h`);
+    let kind = 'ok';
+    let text = `Funciona: detectó ${d.detected} golpe(s) y guardó ${d.saved}.`;
+    if (d.sensor === false) {
+        kind = 'bad';
+        text = 'Esta unidad no tiene acelerómetro disponible, así que no puede detectar topes (solo graba la traza). Usa otra unidad.';
+    } else if (!(d.samples > 0) || (d.hz ?? 0) < 5) {
+        kind = 'bad';
+        text = 'El acelerómetro casi no entrega lecturas. Puede que el sistema lo limite con la pantalla apagada o que el sensor no funcione.';
+    } else if ((d.detected ?? 0) === 0 && (d.max_v ?? 0) < 1.5) {
+        kind = 'warn';
+        text = `El sensor lee, pero casi no siente movimiento vertical (máximo ${d.max_v} m/s²). Si la unidad pasó por topes, el golpe no llega a la Telpo (montaje muy amortiguado) o el umbral de la app es muy alto.`;
+    } else if ((d.detected ?? 0) === 0) {
+        kind = 'warn';
+        text = `El sensor siente movimiento (máximo ${d.max_v} m/s²) pero nada tiene forma de golpe de tope (pico hacia arriba y hacia abajo en menos de un segundo).`;
+    } else if ((d.saved ?? 0) === 0) {
+        kind = 'warn';
+        text = `Detectó ${d.detected} golpe(s) pero no guardó ninguno: mira los descartes por GPS y por velocidad.`;
+    }
+    return { kind, text, nums };
+});
+
 // --- Grafica de golpes ---
 const CW = 720;
 const CH = 180;
@@ -260,6 +294,13 @@ const statusKind = { accepted: 'var(--s1)', discarded: 'var(--text-3)', new: '#f
     <div class="card" v-if="current && current.started_at">
         <h2 style="margin:0 0 8px;font-size:16px">3. Revisar: unidad {{ current.unit_number || '—' }}{{ current.name ? ' · ' + current.name : '' }}</h2>
         <p v-if="current.status === 'active'" class="faint" style="margin-top:0">Grabando ahora; se actualiza solo cada 10 segundos. Los datos llegan por lotes cada ~30 s.</p>
+
+        <div v-if="diagInfo" class="alert" :class="diagInfo.kind === 'bad' ? 'error' : ''" role="status" style="margin-bottom:8px">
+            <StatusBadge :kind="diagInfo.kind" :text="diagInfo.kind === 'ok' ? 'Sensor bien' : diagInfo.kind === 'warn' ? 'Revisar' : 'Problema'" />
+            {{ diagInfo.text }}
+            <div class="faint" style="font-size:12px;margin-top:4px">{{ diagInfo.nums.join(' · ') }}<span v-if="current.diag_at"> · {{ timeAgo(current.diag_at) }}</span></div>
+        </div>
+        <p v-else-if="current.status === 'active'" class="faint" style="margin:0 0 8px">Aún no llega el diagnóstico de la unidad (llega cada ~30 s y requiere la versión más reciente de la app).</p>
 
         <div class="filters">
             <div class="field" style="min-width:260px"><label for="p2p">Golpe mínimo: {{ minP2p }} m/s²</label>

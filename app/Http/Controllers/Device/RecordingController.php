@@ -9,6 +9,7 @@ use App\Support\Geo;
 use App\Support\Hid;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,6 +43,17 @@ class RecordingController extends Controller
             'hits.*.p2p' => ['required', 'numeric', 'min:0', 'max:200'],
             'hits.*.up' => ['nullable', 'numeric', 'min:0', 'max:200'],
             'hits.*.down' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            // Diagnostico de la unidad (solo numeros y banderas; la web lo muestra para explicar por que no salen golpes).
+            'diag' => ['nullable', 'array'],
+            'diag.sensor' => ['nullable', 'boolean'],
+            'diag.samples' => ['nullable', 'integer', 'min:0'],
+            'diag.hz' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'diag.max_v' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'diag.detected' => ['nullable', 'integer', 'min:0'],
+            'diag.saved' => ['nullable', 'integer', 'min:0'],
+            'diag.no_fix' => ['nullable', 'integer', 'min:0'],
+            'diag.speed_out' => ['nullable', 'integer', 'min:0'],
+            'diag.last_kmh' => ['nullable', 'integer', 'min:0', 'max:1000'],
         ]);
 
         /** @var Device $device */
@@ -90,6 +102,11 @@ class RecordingController extends Controller
                 DB::table('bump_recording_hits')->insertOrIgnore($chunk);
             }
         });
+
+        if (! empty($data['diag'])) {
+            $diag = Arr::only($data['diag'], ['sensor', 'samples', 'hz', 'max_v', 'detected', 'saved', 'no_fix', 'speed_out', 'last_kmh']);
+            $recording->forceFill(['diag' => json_encode($diag)])->save();
+        }
 
         return response()->json(['ok' => true, 'points' => count($points), 'hits' => count($hits), 'active' => $recording->isRunning()]);
     }

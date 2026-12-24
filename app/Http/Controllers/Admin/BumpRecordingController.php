@@ -243,6 +243,8 @@ class BumpRecordingController extends Controller
             'finished_at' => $r->finished_at?->toIso8601String(),
             'points_count' => (int) ($r->points_count ?? 0),
             'hits_count' => (int) ($r->hits_count ?? 0),
+            'diag' => $r->diag ? json_decode($r->diag, true) : null,
+            'diag_at' => $r->diag ? $r->updated_at?->toIso8601String() : null,
         ];
     }
 }

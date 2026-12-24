@@ -125,10 +125,12 @@ class BumpRecordingController extends Controller
             'speed_kmh' => $h->speed_kmh,
             'p2p' => round((float) $h->p2p, 1),
             'status' => $h->status,
+            'source' => $h->source,
         ])->all();
 
         // Los descartados no vuelven a proponerse; los que no pasan el umbral solo se dibujan en la grafica.
-        $forClusters = array_values(array_filter($hits, fn ($h) => $h['p2p'] >= $minP2p && $h['status'] !== 'discarded'));
+        // Los marcados a mano no tienen fuerza medida: el minimo no los filtra.
+        $forClusters = array_values(array_filter($hits, fn ($h) => ($h['source'] === 'manual' || $h['p2p'] >= $minP2p) && $h['status'] !== 'discarded'));
 
         return response()->json([
             'data' => $this->summary($recording),

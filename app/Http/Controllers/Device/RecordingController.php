@@ -43,6 +43,10 @@ class RecordingController extends Controller
             'hits.*.p2p' => ['required', 'numeric', 'min:0', 'max:200'],
             'hits.*.up' => ['nullable', 'numeric', 'min:0', 'max:200'],
             'hits.*.down' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            'hits.*.src' => ['nullable', 'in:m'], // m = marcado a mano con el boton TOPE
+            // Horas de toques manuales que el operador deshizo.
+            'undo' => ['nullable', 'array', 'max:100'],
+            'undo.*' => ['integer', 'min:1'],
             // Diagnostico de la unidad (solo numeros y banderas; la web lo muestra para explicar por que no salen golpes).
             'diag' => ['nullable', 'array'],
             'diag.sensor' => ['nullable', 'boolean'],
@@ -54,6 +58,7 @@ class RecordingController extends Controller
             'diag.no_fix' => ['nullable', 'integer', 'min:0'],
             'diag.speed_out' => ['nullable', 'integer', 'min:0'],
             'diag.last_kmh' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'diag.manual' => ['nullable', 'integer', 'min:0'],
         ]);
 
         /** @var Device $device */
@@ -91,20 +96,32 @@ class RecordingController extends Controller
                 'p2p' => (float) $h['p2p'],
                 'peak_up' => (float) ($h['up'] ?? 0),
                 'peak_down' => (float) ($h['down'] ?? 0),
+                'source' => ($h['src'] ?? null) === 'm' ? 'manual' : 'sensor',
             ];
         }
 
-        DB::transaction(function () use ($points, $hits) {
+        $undo = array_map('intval', $data['undo'] ?? []);
+
+        DB::transaction(function () use ($points, $hits, $undo, $recording) {
             foreach (array_chunk($points, 200) as $chunk) {
                 DB::table('bump_recording_points')->insertOrIgnore($chunk);
             }
             foreach (array_chunk($hits, 100) as $chunk) {
                 DB::table('bump_recording_hits')->insertOrIgnore($chunk);
             }
+            // Despues de insertar: si el toque y su "deshacer" llegan en el mismo lote, tambien se descarta.
+            if ($undo !== []) {
+                DB::table('bump_recording_hits')
+                    ->where('recording_id', $recording->id)
+                    ->where('source', 'manual')
+                    ->where('status', 'new')
+                    ->whereIn('t_ms', $undo)
+                    ->update(['status' => 'discarded']);
+            }
         });
 
         if (! empty($data['diag'])) {
-            $diag = Arr::only($data['diag'], ['sensor', 'samples', 'hz', 'max_v', 'detected', 'saved', 'no_fix', 'speed_out', 'last_kmh']);
+            $diag = Arr::only($data['diag'], ['sensor', 'samples', 'hz', 'max_v', 'detected', 'saved', 'no_fix', 'speed_out', 'last_kmh', 'manual']);
             $recording->forceFill(['diag' => json_encode($diag)])->save();
         }
 

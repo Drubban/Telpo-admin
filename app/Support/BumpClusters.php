@@ -56,7 +56,7 @@ final class BumpClusters
         foreach ($groups as $g) {
             $out[] = self::summarize($g);
         }
-        usort($out, fn ($a, $b) => [$b['passes'], $b['max_p2p']] <=> [$a['passes'], $a['max_p2p']]);
+        usort($out, fn ($a, $b) => [$b['passes'], $b['max_p2p'] ?? 0] <=> [$a['passes'], $a['max_p2p'] ?? 0]);
 
         return $out;
     }
@@ -74,7 +74,10 @@ final class BumpClusters
             $lastT = $h['t_ms'];
         }
         $speeds = array_values(array_filter(array_column($hits, 'speed_kmh'), fn ($v) => $v !== null));
-        $p2ps = array_column($hits, 'p2p');
+        // La fuerza solo se promedia con golpes del sensor; los marcados a mano no la tienen.
+        $sensorHits = array_filter($hits, fn ($h) => ($h['source'] ?? 'sensor') !== 'manual');
+        $p2ps = array_column($sensorHits, 'p2p');
+        $manual = count($hits) - count($sensorHits);
 
         return [
             'lat' => round($g['lat'], 6),
@@ -82,8 +85,9 @@ final class BumpClusters
             'bearing' => $g['bearing'],
             'passes' => $passes,
             'hits' => count($hits),
-            'max_p2p' => round(max($p2ps), 1),
-            'avg_p2p' => round(array_sum($p2ps) / count($p2ps), 1),
+            'manual' => $manual,
+            'max_p2p' => $p2ps ? round(max($p2ps), 1) : null,
+            'avg_p2p' => $p2ps ? round(array_sum($p2ps) / count($p2ps), 1) : null,
             'avg_speed_kmh' => $speeds ? (int) round(array_sum($speeds) / count($speeds)) : null,
             'hit_ids' => array_column($hits, 'id'),
             // accepted solo si todos sus golpes ya se convirtieron en tope

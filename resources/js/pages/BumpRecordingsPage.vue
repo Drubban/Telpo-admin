@@ -187,9 +187,12 @@ const diagInfo = computed(() => {
     if (d.last_kmh !== undefined && d.last_kmh !== null) nums.push(`última velocidad con golpe: ${d.last_kmh} km/h`);
     let kind = 'ok';
     let text = `Funciona: detectó ${d.detected} golpe(s) y guardó ${d.saved}.`;
-    if (d.sensor === false) {
-        kind = 'bad';
-        text = 'Esta unidad no tiene acelerómetro disponible, así que no puede detectar topes (solo graba la traza). Usa otra unidad.';
+    if (d.manual > 0) nums.push(`marcados a mano: ${d.manual}`);
+    if (d.sensor === false && (d.manual ?? 0) > 0) {
+        text = `Esta unidad no tiene acelerómetro; los topes se marcan a mano con el botón. Lleva ${d.manual} marcado(s).`;
+    } else if (d.sensor === false) {
+        kind = 'warn';
+        text = 'Esta unidad no tiene acelerómetro: no detecta golpes sola. Marca los topes con el botón TOPE que aparece en su pantalla (o usa otra unidad).';
     } else if (!(d.samples > 0) || (d.hz ?? 0) < 5) {
         kind = 'bad';
         text = 'El acelerómetro casi no entrega lecturas. Puede que el sistema lo limite con la pantalla apagada o que el sensor no funcione.';
@@ -319,7 +322,10 @@ const statusKind = { accepted: 'var(--s1)', discarded: 'var(--text-3)', new: '#f
             </g>
             <line :x1="CP.l" :x2="CW - CP.r" :y1="chart.thresholdY" :y2="chart.thresholdY" stroke="#ef4444" stroke-dasharray="4 3" opacity="0.8" />
             <g v-for="b in chart.bars" :key="b.h.id">
-                <line :x1="b.x" :x2="b.x" :y1="chart.base" :y2="b.y" :stroke="statusKind[b.h.status]" stroke-width="3" :opacity="b.h.p2p >= minP2p ? 1 : 0.35">
+                <circle v-if="b.h.source === 'manual'" :cx="b.x" :cy="chart.base - 8" r="5" fill="#8b5cf6" :opacity="b.h.status === 'discarded' ? 0.3 : 1">
+                    <title>{{ clock(b.h.t_ms) }} · marcado a mano · {{ b.h.speed_kmh ?? '?' }} km/h · {{ direction(b.h.bearing) }}</title>
+                </circle>
+                <line v-else :x1="b.x" :x2="b.x" :y1="chart.base" :y2="b.y" :stroke="statusKind[b.h.status]" stroke-width="3" :opacity="b.h.p2p >= minP2p ? 1 : 0.35">
                     <title>{{ clock(b.h.t_ms) }} · {{ b.h.p2p }} m/s² · {{ b.h.speed_kmh ?? '?' }} km/h · {{ direction(b.h.bearing) }}</title>
                 </line>
             </g>
@@ -327,7 +333,7 @@ const statusKind = { accepted: 'var(--s1)', discarded: 'var(--text-3)', new: '#f
             <text :x="CW - CP.r" :y="CH - 6" font-size="10" text-anchor="end" fill="currentColor" opacity="0.6">{{ clock(chart.t1) }}</text>
         </svg>
         <p v-else class="empty">Todavía no hay golpes registrados.</p>
-        <p class="faint" style="margin:4px 0 0">Eje vertical: pico a pico en m/s². Línea roja: tu mínimo. Pasa el cursor sobre una barra para ver hora, velocidad y sentido.</p>
+        <p class="faint" style="margin:4px 0 0">Eje vertical: pico a pico en m/s². Línea roja: tu mínimo. Puntos morados: marcados a mano. Pasa el cursor sobre una barra para ver hora, velocidad y sentido.</p>
 
         <h3 style="margin:16px 0 4px;font-size:14px">Topes candidatos</h3>
         <p v-if="detailLoading" class="faint">Cargando…</p>
@@ -341,7 +347,7 @@ const statusKind = { accepted: 'var(--s1)', discarded: 'var(--text-3)', new: '#f
                         <td>{{ direction(c.bearing) }}</td>
                         <td>{{ c.passes }}</td>
                         <td>{{ c.hits }}</td>
-                        <td>{{ c.max_p2p }} m/s²</td>
+                        <td>{{ c.max_p2p === null ? 'a mano' : c.max_p2p + ' m/s²' }}<span v-if="c.manual && c.max_p2p !== null" class="faint"> (+{{ c.manual }} a mano)</span></td>
                         <td>{{ c.avg_speed_kmh ?? '—' }} km/h</td>
                         <td><StatusBadge :kind="c.accepted ? 'ok' : c.passes >= 2 ? 'warn' : 'neutral'" :text="c.accepted ? 'Guardado' : c.passes >= 2 ? 'Probable' : 'Una pasada'" /></td>
                     </tr>

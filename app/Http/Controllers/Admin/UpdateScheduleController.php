@@ -8,7 +8,6 @@ use App\Models\AppUpdate;
 use App\Models\AuditLog;
 use App\Models\UpdateSchedule;
 use App\Support\Hid;
-use App\Support\UpdateWorkers;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,9 +26,6 @@ class UpdateScheduleController extends Controller
             ->limit(30)
             ->get();
 
-        // Red de seguridad: si hay programaciones abiertas y ningun vigilante vivo, se lanza uno.
-        $this->ensureWaiter($rows->contains(fn (UpdateSchedule $s) => in_array($s->status, [UpdateSchedule::PENDING, UpdateSchedule::RUNNING], true)));
-
         return response()->json([
             'data' => $rows->map(fn (UpdateSchedule $s) => [
                 'id' => $s->getRouteKey(),
@@ -44,7 +40,7 @@ class UpdateScheduleController extends Controller
                 'queued_total' => $s->queued_total,
                 'note' => $s->note,
             ])->values(),
-            'waiter_alive' => $this->waiterAlive(),
+            'scheduler_alive' => $this->schedulerAlive(),
         ]);
     }
 
@@ -89,8 +85,6 @@ class UpdateScheduleController extends Controller
             'run_at' => $runAt->toIso8601String(), 'scope' => $schedule->scope, 'version' => $update->version_name,
         ], $request->ip());
 
-        $this->ensureWaiter(true, force: true);
-
         return response()->json(['id' => $schedule->getRouteKey()], 201);
     }
 
@@ -107,22 +101,11 @@ class UpdateScheduleController extends Controller
         return response()->json(['cancelled' => $changed > 0]);
     }
 
-    private function waiterAlive(): bool
+    /** El programador de tareas de Windows corrio hace menos de 3 minutos. */
+    private function schedulerAlive(): bool
     {
         $beat = Cache::get(DispatchUpdateSchedules::HEARTBEAT_KEY);
 
-        return is_int($beat) && time() - $beat < 60;
-    }
-
-    private function ensureWaiter(bool $needed, bool $force = false): void
-    {
-        if (! $needed || (! $force && $this->waiterAlive())) {
-            return;
-        }
-        // Evita lanzar varios vigilantes si se consulta la lista seguido.
-        if (! Cache::add('telpo.schedule.waiter.spawn', 1, 20)) {
-            return;
-        }
-        UpdateWorkers::spawnScheduleWaiter();
+        return is_int($beat) && time() - $beat < 180;
     }
 }

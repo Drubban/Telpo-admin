@@ -12,43 +12,23 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Suelta las actualizaciones programadas cuando llega su hora y reintenta a las unidades que no
- * respondieron. Dos formas de correr, las dos seguras a la vez (el reclamo de cada programacion es atomico):
- *   - Programador de Laravel cada minuto (routes/console.php): php artisan schedule:run
- *   - Vigilante en segundo plano (--wait): lo lanza la web al programar y se cierra solo al terminar.
+ * respondieron. Lo corre el programador de Laravel
+ * cada minuto (routes/console.php) desde la tarea de Windows: php artisan schedule:run. El reclamo de cada
+ * programacion es atomico, asi que correrlo dos veces a la vez no duplica nada.
  */
 class DispatchUpdateSchedules extends Command
 {
     public const HEARTBEAT_KEY = 'telpo.schedule.waiter';
 
-    protected $signature = 'telpo:dispatch-schedules {--wait : Se queda esperando hasta que no haya programaciones activas}';
+    protected $signature = 'telpo:dispatch-schedules';
 
     protected $description = 'Pone en cola las actualizaciones programadas que ya llegaron a su hora';
 
     public function handle(UpdateQueue $queue): int
     {
-        if (! $this->option('wait')) {
-            $this->tick($queue);
-
-            return self::SUCCESS;
-        }
-
-        // Si ya hay otro vigilante vivo, este no hace falta.
-        $beat = Cache::get(self::HEARTBEAT_KEY);
-        if (is_int($beat) && time() - $beat < 45) {
-            return self::SUCCESS;
-        }
-
-        while (true) {
-            Cache::put(self::HEARTBEAT_KEY, time(), 120);
-            $this->tick($queue);
-
-            $open = UpdateSchedule::whereIn('status', [UpdateSchedule::PENDING, UpdateSchedule::RUNNING])->exists();
-            if (! $open) {
-                break;
-            }
-            sleep(20);
-        }
-        Cache::forget(self::HEARTBEAT_KEY);
+        // Latido: la web lo usa para avisar si el programador de tareas no esta corriendo.
+        Cache::put(self::HEARTBEAT_KEY, time(), 3600);
+        $this->tick($queue);
 
         return self::SUCCESS;
     }

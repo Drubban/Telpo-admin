@@ -4,7 +4,7 @@ namespace App\Support;
 
 /**
  * Lanza procesos independientes de artisan en segundo plano: instalaciones (telpo:run-updates),
- * ordenes remotas (telpo:run-commands) y el vigilante de programaciones (telpo:dispatch-schedules).
+ * y ordenes remotas (telpo:run-commands). Las programaciones las suelta el programador de tareas.
  * La peticion web responde de inmediato: una orden por Tailscale puede tardar minutos y el servidor
  * de desarrollo atiende de a una peticion, asi que no se espera aqui.
  */
@@ -32,12 +32,6 @@ final class UpdateWorkers
         return $ok;
     }
 
-    /** El vigilante que espera la hora de las actualizaciones programadas. */
-    public static function spawnScheduleWaiter(): bool
-    {
-        return self::launch('telpo:dispatch-schedules --wait', 'schedule-waiter.log');
-    }
-
     /** @param  string  $artisanArgs  solo comandos y numeros fijos del codigo, nunca texto de la web */
     private static function launch(string $artisanArgs, string $logName): bool
     {
@@ -47,8 +41,16 @@ final class UpdateWorkers
 
         try {
             if (PHP_OS_FAMILY === 'Windows') {
-                // "start /B" devuelve al instante y el proceso sigue vivo cuando termina la peticion.
-                $command = sprintf('start "" /B "%s" "%s" %s >> "%s" 2>&1', $php, $artisan, $artisanArgs, $log);
+                // Un hijo creado con popen hereda los sockets del servidor web (el puerto 8000 quedaria
+                // ocupado aunque el servidor se cierre). Por eso se lanza con Start-Process, que usa
+                // ShellExecute y no hereda nada; PowerShell termina en cuanto lo lanza.
+                $inner = sprintf('/c ""%s" "%s" %s >> "%s" 2>&1"', $php, $artisan, $artisanArgs, $log);
+                $script = sprintf(
+                    "Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList '%s'",
+                    str_replace("'", "''", $inner)
+                );
+                $command = 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand '
+                    .base64_encode(mb_convert_encoding($script, 'UTF-16LE', 'UTF-8'));
             } else {
                 $command = sprintf(
                     'nohup %s %s %s >> %s 2>&1 &',

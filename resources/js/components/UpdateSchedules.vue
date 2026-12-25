@@ -10,7 +10,7 @@ const props = defineProps({
 });
 
 const schedules = ref([]);
-const waiterAlive = ref(false);
+const schedulerAlive = ref(false);
 const error = ref('');
 const notice = ref('');
 const saving = ref(false);
@@ -33,7 +33,7 @@ async function load() {
     try {
         const { data } = await api.get('/api/admin/updates/schedules');
         schedules.value = data.data;
-        waiterAlive.value = data.waiter_alive;
+        schedulerAlive.value = data.scheduler_alive;
     } catch (e) {
         error.value = errorMessage(e);
     }
@@ -85,7 +85,7 @@ onBeforeUnmount(() => clearInterval(timer));
 <template>
     <div class="card" style="margin-bottom:16px">
         <h2 style="margin:0 0 4px;font-size:16px">Programar instalación</h2>
-        <p class="sub" style="margin-top:0">Elige una hora (por ejemplo 2:30 a. m., cuando las unidades están paradas) y el servidor la suelta a todas por ti. Tu laptop puede estar apagada; lo que debe estar encendido es el servidor y las unidades con Tailscale.</p>
+        <p class="sub" style="margin-top:0">Elige una hora (por ejemplo 2:30 a. m., cuando las unidades están paradas) y el servidor la suelta a todas por ti. Tu laptop puede estar apagada; lo que debe estar encendido es el servidor (con su tarea de programador) y las unidades con Tailscale.</p>
 
         <div class="filters">
             <div class="field"><label for="sv">Versión</label>
@@ -104,8 +104,8 @@ onBeforeUnmount(() => clearInterval(timer));
 
         <div v-if="error" class="alert error" role="alert">{{ error }}</div>
         <div v-if="notice" class="alert" role="status">{{ notice }}</div>
-        <div v-if="hasOpen && !waiterAlive" class="alert" role="status">
-            El vigilante en segundo plano no responde todavía (se reinicia solo al abrir esta pantalla). Para no depender de él, deja corriendo el programador de Laravel: <span class="mono">php artisan schedule:run</span> cada minuto.
+        <div v-if="hasOpen && !schedulerAlive" class="alert error" role="alert">
+            El programador de tareas del servidor no ha corrido en los últimos minutos, así que la hora programada no se soltará. Revisa la tarea de Windows que ejecuta <span class="mono">php artisan schedule:run</span> cada minuto.
         </div>
 
         <div class="table-wrap" v-if="schedules.length" style="margin-top:12px">

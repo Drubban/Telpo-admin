@@ -3,9 +3,10 @@
 namespace App\Support;
 
 /**
- * Lanza procesos independientes (php artisan telpo:run-updates) que instalan las actualizaciones en
- * segundo plano. La peticion web responde de inmediato: una instalacion por Tailscale puede tardar
- * minutos y el servidor de desarrollo atiende de a una peticion, asi que no se espera aqui.
+ * Lanza procesos independientes de artisan en segundo plano: instalaciones (telpo:run-updates),
+ * ordenes remotas (telpo:run-commands) y el vigilante de programaciones (telpo:dispatch-schedules).
+ * La peticion web responde de inmediato: una orden por Tailscale puede tardar minutos y el servidor
+ * de desarrollo atiende de a una peticion, asi que no se espera aqui.
  */
 final class UpdateWorkers
 {
@@ -14,30 +15,47 @@ final class UpdateWorkers
         $count = max(1, min($count, (int) config('telpo.adb.workers', 3)));
         $ok = true;
         for ($i = 0; $i < $count; $i++) {
-            $ok = self::launch($updateId) && $ok;
+            $ok = self::launch('telpo:run-updates '.$updateId, 'update-workers.log') && $ok;
         }
 
         return $ok;
     }
 
-    private static function launch(int $updateId): bool
+    /** Un trabajador de ordenes remotas (toma las pendientes de todas las unidades). */
+    public static function spawnCommands(int $count = 1): bool
+    {
+        $ok = true;
+        for ($i = 0; $i < max(1, min($count, 3)); $i++) {
+            $ok = self::launch('telpo:run-commands', 'command-workers.log') && $ok;
+        }
+
+        return $ok;
+    }
+
+    /** El vigilante que espera la hora de las actualizaciones programadas. */
+    public static function spawnScheduleWaiter(): bool
+    {
+        return self::launch('telpo:dispatch-schedules --wait', 'schedule-waiter.log');
+    }
+
+    /** @param  string  $artisanArgs  solo comandos y numeros fijos del codigo, nunca texto de la web */
+    private static function launch(string $artisanArgs, string $logName): bool
     {
         $php = self::phpBinary();
         $artisan = base_path('artisan');
-        $log = storage_path('logs/update-workers.log');
+        $log = storage_path('logs/'.$logName);
 
         try {
             if (PHP_OS_FAMILY === 'Windows') {
                 // "start /B" devuelve al instante y el proceso sigue vivo cuando termina la peticion.
-                $command = sprintf('start "" /B "%s" "%s" telpo:run-updates %d >> "%s" 2>&1', $php, $artisan, $updateId, $log);
-                $handle = popen($command, 'r');
+                $command = sprintf('start "" /B "%s" "%s" %s >> "%s" 2>&1', $php, $artisan, $artisanArgs, $log);
             } else {
                 $command = sprintf(
-                    'nohup %s %s telpo:run-updates %d >> %s 2>&1 &',
-                    escapeshellarg($php), escapeshellarg($artisan), $updateId, escapeshellarg($log)
+                    'nohup %s %s %s >> %s 2>&1 &',
+                    escapeshellarg($php), escapeshellarg($artisan), $artisanArgs, escapeshellarg($log)
                 );
-                $handle = popen($command, 'r');
             }
+            $handle = popen($command, 'r');
             if ($handle === false) {
                 return false;
             }

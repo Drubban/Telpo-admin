@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AppVersionController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BumpPassController;
 use App\Http\Controllers\Admin\BumpRecordingController;
+use App\Http\Controllers\Admin\BumpVolumeController;
 use App\Http\Controllers\Admin\BumpRouteController;
 use App\Http\Controllers\Admin\CredentialController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -16,10 +17,12 @@ use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\ExportController;
 use App\Http\Controllers\Admin\KioskVersionController;
 use App\Http\Controllers\Admin\MapConfigController;
+use App\Http\Controllers\Admin\RemoteControlController;
 use App\Http\Controllers\Admin\SpeedBumpController;
 use App\Http\Controllers\Admin\SyncNowController;
 use App\Http\Controllers\Admin\TailscaleImportController;
 use App\Http\Controllers\Admin\TempCodeController;
+use App\Http\Controllers\Admin\UpdateScheduleController;
 use App\Http\Controllers\Admin\UpdateTargetController;
 use App\Http\Controllers\Admin\UsageAlertController;
 use App\Http\Controllers\Admin\UsageController;
@@ -65,6 +68,10 @@ Route::prefix('api/admin')->group(function () {
         // fijas (targets) van antes que las que llevan {update}.
         Route::get('updates', [AppUpdateController::class, 'index']);
         Route::get('updates/targets', [UpdateTargetController::class, 'index']);
+        // Actualizaciones programadas (rutas fijas antes que las de {update}).
+        Route::get('updates/schedules', [UpdateScheduleController::class, 'index']);
+        Route::post('updates/schedules', [UpdateScheduleController::class, 'store'])->middleware('throttle:20,1');
+        Route::post('updates/schedules/{schedule}/cancel', [UpdateScheduleController::class, 'cancel']);
         Route::post('updates', [AppUpdateController::class, 'store'])->middleware('throttle:10,1');
         Route::delete('updates/{update}', [AppUpdateController::class, 'destroy']);
         Route::get('updates/{update}/runs', [AppUpdateRunController::class, 'index']);
@@ -72,6 +79,15 @@ Route::prefix('api/admin')->group(function () {
         Route::post('updates/{update}/runs/cancel', [AppUpdateRunController::class, 'cancel']);
         // CSV de Tailscale -> IP de cada equipo (vista previa o aplicar).
         Route::post('tailscale/import', TailscaleImportController::class)->middleware('throttle:20,1');
+
+        // Control remoto de una Telpo por adb (lista cerrada de acciones) y volumen del aviso de tope.
+        Route::get('control/devices', [RemoteControlController::class, 'index']);
+        Route::get('control/devices/{device}', [RemoteControlController::class, 'show']);
+        Route::post('control/devices/{device}/commands', [RemoteControlController::class, 'store'])->middleware('throttle:30,1');
+        Route::put('control/devices/{device}/bump-volume', [RemoteControlController::class, 'setBumpVolume']);
+        Route::get('control/commands/{command}', [RemoteControlController::class, 'command']);
+        Route::get('bump-volume', [BumpVolumeController::class, 'show']);
+        Route::put('bump-volume', [BumpVolumeController::class, 'update']);
 
         // Alertas de consumo del paquete de datos. Las rutas fijas van antes que las que llevan {alert}.
         Route::get('usage-alerts', [UsageAlertController::class, 'index']);

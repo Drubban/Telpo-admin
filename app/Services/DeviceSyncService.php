@@ -106,6 +106,13 @@ class DeviceSyncService
             report($e);
         }
 
+        // Ajustes de la web (volumen del aviso de tope). Si falla, se omite y la Telpo conserva el suyo.
+        try {
+            $core['settings'] = \App\Support\BumpVolume::payload($device);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         // Topes: la lista completa solo viaja si la version del equipo es distinta (unos pocos KB).
         try {
             $bumps = BumpCatalog::snapshot();

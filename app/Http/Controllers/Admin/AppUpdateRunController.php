@@ -7,7 +7,7 @@ use App\Http\Requests\InstallUpdateRequest;
 use App\Models\AppUpdate;
 use App\Models\AppUpdateRun;
 use App\Models\AuditLog;
-use App\Models\Device;
+use App\Services\UpdateQueue;
 use App\Support\Adb;
 use App\Support\UpdateWorkers;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +47,7 @@ class AppUpdateRunController extends Controller
         ]);
     }
 
-    public function store(InstallUpdateRequest $request, AppUpdate $update): JsonResponse
+    public function store(InstallUpdateRequest $request, AppUpdate $update, UpdateQueue $queue): JsonResponse
     {
         $version = Cache::remember('telpo.adb.version', 60, fn () => Adb::version());
         if ($version === null) {
@@ -57,63 +57,20 @@ class AppUpdateRunController extends Controller
         }
 
         $scope = $request->validated('scope');
-        $latest = $this->latestRuns($update)->keyBy('device_id');
-
-        $query = Device::query()->where('status', 'active')->whereNotNull('tailscale_ip');
-        if ($scope === 'selected') {
-            $query->whereIn('id', $request->deviceIds());
-        }
-        $devices = $query->get(['id', 'unit_number', 'tailscale_ip', 'app_version_code']);
-
-        $skippedActive = 0;
-        $rows = [];
-        foreach ($devices as $device) {
-            $last = $latest->get($device->id);
-            $status = $last?->status;
-
-            if (in_array($status, AppUpdateRun::ACTIVE, true)) {
-                $skippedActive++;
-                continue;
-            }
-            if ($scope === 'missing') {
-                $alreadyOk = $status === AppUpdateRun::SUCCESS
-                    || ($update->version_code !== null && $device->app_version_code !== null && $device->app_version_code >= $update->version_code);
-                if ($alreadyOk) {
-                    continue;
-                }
-            }
-            if ($scope === 'failed' && ! in_array($status, AppUpdateRun::RETRYABLE, true)) {
-                continue;
-            }
-
-            $rows[] = [
-                'app_update_id' => $update->id,
-                'device_id' => $device->id,
-                'ip' => $device->tailscale_ip,
-                'status' => AppUpdateRun::PENDING,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-        }
-
-        // Equipos elegidos que no tienen IP (no entraron en la consulta).
-        $noIp = $scope === 'selected'
-            ? max(0, count($request->deviceIds()) - $devices->count())
-            : Device::query()->where('status', 'active')->whereNull('tailscale_ip')->count();
+        $result = $queue->enqueue($update, $scope, $scope === 'selected' ? $request->deviceIds() : []);
 
         $started = true;
-        if ($rows !== []) {
-            AppUpdateRun::insert($rows);
-            $started = UpdateWorkers::spawn($update->id, count($rows));
+        if ($result['queued'] > 0) {
+            $started = UpdateWorkers::spawn($update->id, $result['queued']);
             AuditLog::record('app_update_install_requested', $request->user()->id, $update->getRouteKey(), [
-                'scope' => $scope, 'devices' => count($rows), 'version' => $update->version_name,
+                'scope' => $scope, 'devices' => $result['queued'], 'version' => $update->version_name,
             ], $request->ip());
         }
 
         return response()->json([
-            'queued' => count($rows),
-            'skipped_active' => $skippedActive,
-            'without_ip' => $noIp,
+            'queued' => $result['queued'],
+            'skipped_active' => $result['skipped_active'],
+            'without_ip' => $result['without_ip'],
             'workers_started' => $started,
             'hint' => $started ? null : 'No se pudo iniciar el proceso en segundo plano. Corre en el servidor: php artisan telpo:run-updates '.$update->id,
         ]);

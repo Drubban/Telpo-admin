@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Device;
 use App\Http\Controllers\Controller;
 use App\Models\BumpRecording;
 use App\Models\Device;
+use App\Support\BumpVolume;
 use App\Support\Ms;
 use App\Support\SyncCommand;
 use Carbon\CarbonImmutable;
@@ -41,6 +42,8 @@ class PulseController extends Controller
             // Grabacion de recorrido pedida desde la web (null = no grabar). Se manda "segundos que
             // faltan" y no una hora, para no depender de que el reloj del equipo este bien.
             'recording' => $this->activeRecording($device, $now),
+            // Ajustes de la web para la Telpo (volumen del aviso de tope). null = sin ajuste.
+            'settings' => BumpVolume::payload($device),
         ]);
     }
 

@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import api, { errorMessage } from '../lib/api';
 import { formatBytes, timeAgo } from '../lib/format';
 import StatusBadge from '../components/StatusBadge.vue';
+import UpdateSchedules from '../components/UpdateSchedules.vue';
 
 // --- Estado general ---
 const updates = ref([]);
@@ -331,6 +332,9 @@ const changes = computed(() => (importResult.value?.matched ?? []).filter((x) =>
             </table>
         </div>
     </div>
+
+    <!-- Programar -->
+    <UpdateSchedules :updates="updates" :selected-id="selectedId" />
 
     <!-- 3. Equipos -->
     <div class="card" v-if="selectedUpdate" style="margin-bottom:16px">

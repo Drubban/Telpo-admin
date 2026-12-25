@@ -35,6 +35,7 @@ async function signOut() {
                 <router-link to="/app-versions">App de cobro</router-link>
                 <router-link to="/kiosk-versions">Versión del kiosko</router-link>
                 <router-link to="/updates">Actualizaciones</router-link>
+                <router-link to="/control">Control remoto</router-link>
                 <router-link to="/bumps">Topes</router-link>
                 <router-link to="/bump-recordings">Recorridos</router-link>
                 <router-link to="/bump-passes">Pasos por topes</router-link>

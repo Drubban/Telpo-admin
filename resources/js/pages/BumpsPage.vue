@@ -1,4 +1,5 @@
 <script setup>
+import BumpVolumeCard from '../components/BumpVolumeCard.vue';
 import { ref, computed, onMounted } from 'vue';
 import api, { errorMessage, fieldErrors } from '../lib/api';
 import { useList } from '../lib/useList';
@@ -206,6 +207,8 @@ async function removeRoute(r) {
             <button class="btn primary" @click="openNew">Nuevo tope</button>
         </div>
     </div>
+
+    <BumpVolumeCard />
 
     <div class="grid kpis">
         <div class="card kpi"><div class="label">Topes registrados</div><div class="value">{{ summary.total }}</div></div>

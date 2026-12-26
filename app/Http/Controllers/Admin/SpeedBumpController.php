@@ -13,6 +13,7 @@ use App\Models\SpeedBump;
 use App\Support\BumpCatalog;
 use App\Support\BumpImporter;
 use App\Support\Geo;
+use App\Support\Hid;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +91,36 @@ class SpeedBumpController extends Controller
         AuditLog::record('bump_updated', $request->user()->id, $bump->getRouteKey(), ['name' => $bump->name], $request->ip());
 
         return response()->json(['data' => (new SpeedBumpResource($bump->load('routes')))->resolve($request)]);
+    }
+
+    /** Activa o desactiva varios topes a la vez (los desactivados no se envian a las Telpo, pero no se borran). */
+    public function bulkActive(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['string', 'max:40'],
+            'active' => ['required', 'boolean'],
+        ]);
+
+        $ids = [];
+        foreach ($data['ids'] as $hash) {
+            $id = Hid::decode(SpeedBump::HASH_SCOPE, $hash);
+            if ($id !== null) {
+                $ids[] = $id;
+            }
+        }
+        $active = (bool) $data['active'];
+
+        $changed = $ids === [] ? 0 : SpeedBump::query()
+            ->whereIn('id', $ids)
+            ->where('active', ! $active)
+            ->update(['active' => $active, 'updated_at' => now()]);
+
+        AuditLog::record($active ? 'bumps_activated' : 'bumps_deactivated', $request->user()->id, null, [
+            'requested' => count($ids), 'changed' => $changed,
+        ], $request->ip());
+
+        return response()->json(['changed' => $changed, 'version' => BumpCatalog::version()]);
     }
 
     public function destroy(Request $request, SpeedBump $bump): JsonResponse

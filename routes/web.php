@@ -112,6 +112,7 @@ Route::prefix('api/admin')->group(function () {
         Route::get('speed-bumps', [SpeedBumpController::class, 'index']);
         Route::get('speed-bumps/map', [SpeedBumpController::class, 'map']);
         Route::post('speed-bumps/import', [SpeedBumpController::class, 'import']);
+        Route::post('speed-bumps/bulk-active', [SpeedBumpController::class, 'bulkActive'])->middleware('throttle:30,1');
         Route::post('speed-bumps', [SpeedBumpController::class, 'store']);
         Route::patch('speed-bumps/{bump}', [SpeedBumpController::class, 'update']);
         Route::delete('speed-bumps/{bump}', [SpeedBumpController::class, 'destroy']);

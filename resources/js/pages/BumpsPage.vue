@@ -24,6 +24,36 @@ const mapCard = ref(null);
 function toggleSel(id) {
     selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id];
 }
+const allOnPageSelected = computed(() => rows.value.length > 0 && rows.value.every((b) => selected.value.includes(b.id)));
+function togglePage() {
+    const ids = rows.value.map((b) => b.id);
+    selected.value = allOnPageSelected.value
+        ? selected.value.filter((x) => !ids.includes(x))
+        : [...new Set([...selected.value, ...ids])];
+}
+
+// Activar o desactivar los topes elegidos (desactivar no borra: solo deja de enviarse a las Telpo).
+const bulkBusy = ref(false);
+const bulkNotice = ref('');
+async function setSelectedActive(active) {
+    if (!selected.value.length || bulkBusy.value) return;
+    const n = selected.value.length;
+    const text = active
+        ? `¿Activar ${n} ${n === 1 ? 'tope' : 'topes'}? Las Telpo volverán a avisar de ${n === 1 ? 'él' : 'ellos'} en su próxima sincronización.`
+        : `¿Desactivar ${n} ${n === 1 ? 'tope' : 'topes'}? No se borran, pero las Telpo dejarán de avisar de ${n === 1 ? 'él' : 'ellos'} en su próxima sincronización.`;
+    if (!window.confirm(text)) return;
+    bulkBusy.value = true;
+    bulkNotice.value = '';
+    try {
+        const { data } = await api.post('/api/admin/speed-bumps/bulk-active', { ids: selected.value, active });
+        bulkNotice.value = `${data.changed} ${data.changed === 1 ? 'tope' : 'topes'} ${active ? 'activados' : 'desactivados'}.`;
+        await refreshAll();
+    } catch (e) {
+        bulkNotice.value = errorMessage(e);
+    } finally {
+        bulkBusy.value = false;
+    }
+}
 function showOne(b) {
     selected.value = [b.id];
     highlight.value = b.id;
@@ -238,10 +268,18 @@ async function removeRoute(r) {
 
     <div v-if="error" class="alert error" role="alert">{{ error }} <button class="btn sm" @click="load">Reintentar</button></div>
 
+    <div v-if="selected.length || bulkNotice" class="card" style="margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+        <span v-if="selected.length"><strong>{{ selected.length }}</strong> {{ selected.length === 1 ? 'tope elegido' : 'topes elegidos' }}</span>
+        <button v-if="selected.length" class="btn sm" :disabled="bulkBusy" @click="setSelectedActive(false)">Desactivar elegidos</button>
+        <button v-if="selected.length" class="btn sm" :disabled="bulkBusy" @click="setSelectedActive(true)">Activar elegidos</button>
+        <button v-if="selected.length" class="btn sm" @click="selected = []; highlight = ''">Quitar selección</button>
+        <span v-if="bulkNotice" class="faint">{{ bulkNotice }}</span>
+    </div>
+
     <div class="table-wrap">
         <table>
             <thead>
-                <tr><th title="Mostrar en el mapa">Mapa</th><th>Nombre</th><th>Rutas</th><th>Coordenadas</th><th class="num">Radio</th><th>Sentido</th><th>Estado</th><th></th></tr>
+                <tr><th title="Elegir (se ven en el mapa y se pueden activar o desactivar juntos)"><input type="checkbox" :checked="allOnPageSelected" aria-label="Elegir todos los de esta página" @change="togglePage" /> Elegir</th><th>Nombre</th><th>Rutas</th><th>Coordenadas</th><th class="num">Radio</th><th>Sentido</th><th>Estado</th><th></th></tr>
             </thead>
             <tbody>
                 <tr v-if="loading"><td colspan="8"><div class="skeleton"></div></td></tr>

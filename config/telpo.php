@@ -98,6 +98,7 @@ return [
         // Actividad que se abre al terminar de instalar (equivale a "adb shell am start -n ...").
         'activity' => env('TELPO_KIOSK_ACTIVITY', 'com.empresa.telpo/.MainActivity'),
         'connect_timeout' => (int) env('TELPO_ADB_CONNECT_TIMEOUT', 25),
+        'connect_attempts' => (int) env('TELPO_ADB_CONNECT_ATTEMPTS', 2),
         'install_timeout' => (int) env('TELPO_ADB_INSTALL_TIMEOUT', 420),
         // Instalaciones en paralelo.
         'workers' => max(1, (int) env('TELPO_ADB_WORKERS', 3)),

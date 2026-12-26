@@ -59,6 +59,33 @@ final class Adb
         }
     }
 
+    /**
+     * Conecta con el equipo con reintentos. Por Tailscale el primer paquete puede tardar (el camino
+     * directo aun no se abre o la Telpo estaba dormida) y adb se rinde antes; el segundo intento casi
+     * siempre entra. Antes de cada intento se suelta cualquier conexion vieja que adb tenga de esa IP.
+     *
+     * @return array{0: bool, 1: string} conectado y ultimo mensaje de adb
+     */
+    public static function connect(string $serial): array
+    {
+        $attempts = max(1, (int) config('telpo.adb.connect_attempts', 2));
+        $timeout = (int) config('telpo.adb.connect_timeout', 25);
+        $out = '';
+
+        for ($i = 1; $i <= $attempts; $i++) {
+            self::run(['disconnect', $serial], 8);
+            [, $out] = self::run(['connect', $serial], $timeout);
+            if (preg_match('/(connected to|already connected)/i', $out)) {
+                return [true, $out];
+            }
+            if ($i < $attempts) {
+                sleep(3);
+            }
+        }
+
+        return [false, $out];
+    }
+
     /** Version de adb si se puede ejecutar; null si no (ruta mal configurada o no instalado). */
     public static function version(): ?string
     {

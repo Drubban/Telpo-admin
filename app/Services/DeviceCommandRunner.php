@@ -28,8 +28,8 @@ class DeviceCommandRunner
 
         $serial = Adb::serial($ip);
 
-        [, $out] = Adb::run(['connect', $serial], (int) config('telpo.adb.connect_timeout', 25));
-        if (! preg_match('/(connected to|already connected)/i', $out)) {
+        [$connected, $out] = Adb::connect($serial);
+        if (! $connected) {
             $this->finish($command, DeviceCommand::UNREACHABLE, 'No respondió en '.$serial.': '.$this->firstLine($out));
 
             return;

@@ -31,11 +31,10 @@ class AppUpdateInstaller
         }
 
         $serial = Adb::serial($ip);
-        $connectTimeout = (int) config('telpo.adb.connect_timeout', 25);
 
-        // 1. Conexion.
-        [, $out] = Adb::run(['connect', $serial], $connectTimeout);
-        if (! preg_match('/(connected to|already connected)/i', $out)) {
+        // 1. Conexion (con reintentos).
+        [$connected, $out] = Adb::connect($serial);
+        if (! $connected) {
             $this->finish($run, AppUpdateRun::UNREACHABLE, 'No respondió en '.$serial.': '.$this->firstLine($out));
 
             return;

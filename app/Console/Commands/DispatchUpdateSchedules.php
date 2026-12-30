@@ -68,7 +68,7 @@ class DispatchUpdateSchedules extends Command
                 continue;
             }
 
-            $result = $queue->enqueue($update, $schedule->scope);
+            $result = $queue->enqueue($update, $schedule->queueScope(), $schedule->chosenDeviceIds());
             $schedule->queued_total += $result['queued'];
             $schedule->note = "Soltada: {$result['queued']} en cola, {$result['without_ip']} sin IP.";
             $schedule->save();
@@ -122,7 +122,7 @@ class DispatchUpdateSchedules extends Command
                 continue;
             }
 
-            $result = $queue->enqueue($update, 'unreachable');
+            $result = $queue->enqueue($update, 'unreachable', $schedule->chosenDeviceIds());
             if ($result['queued'] === 0) {
                 $this->finish($schedule, 'Todas las unidades quedaron atendidas.');
                 continue;

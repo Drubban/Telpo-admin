@@ -26,7 +26,20 @@ class UpdateSchedule extends Model
             'run_at' => 'datetime',
             'retry_until' => 'datetime',
             'last_dispatch_at' => 'datetime',
+            'device_ids' => 'array',
         ];
+    }
+
+    /** Ids numericos de las unidades elegidas; vacio = todas las que apliquen segun el alcance. */
+    public function chosenDeviceIds(): array
+    {
+        return array_values(array_filter(array_map('intval', $this->device_ids ?? [])));
+    }
+
+    /** Alcance que entiende UpdateQueue: "elegidas" se comporta como "solo las que no la tienen". */
+    public function queueScope(): string
+    {
+        return $this->scope === 'selected' ? 'missing' : $this->scope;
     }
 
     public function appUpdate(): BelongsTo

@@ -6,6 +6,7 @@ use App\Console\Commands\DispatchUpdateSchedules;
 use App\Http\Controllers\Controller;
 use App\Models\AppUpdate;
 use App\Models\AuditLog;
+use App\Models\Device;
 use App\Models\UpdateSchedule;
 use App\Support\Hid;
 use Carbon\CarbonImmutable;
@@ -34,6 +35,7 @@ class UpdateScheduleController extends Controller
                 'version_code' => $s->appUpdate?->version_code,
                 'run_at' => $s->run_at?->toIso8601String(),
                 'scope' => $s->scope,
+                'device_count' => $s->scope === 'selected' ? count($s->chosenDeviceIds()) : null,
                 'retry_every_min' => $s->retry_every_min,
                 'retry_until' => $s->retry_until?->toIso8601String(),
                 'status' => $s->status,
@@ -49,7 +51,9 @@ class UpdateScheduleController extends Controller
         $data = $request->validate([
             'update_id' => ['required', 'string', 'max:40'],
             'run_at' => ['required', 'date'],
-            'scope' => ['required', Rule::in(['all', 'missing'])],
+            'scope' => ['required', Rule::in(['all', 'missing', 'selected'])],
+            'device_ids' => ['required_if:scope,selected', 'nullable', 'array', 'max:500'],
+            'device_ids.*' => ['string', 'max:40'],
             'retry_every_min' => ['nullable', 'integer', 'min:0', 'max:240'],
             'retry_hours' => ['nullable', 'integer', 'min:0', 'max:48'],
         ]);
@@ -68,6 +72,21 @@ class UpdateScheduleController extends Controller
             return response()->json(['message' => 'Programa a menos de 60 días.'], 422);
         }
 
+        // Unidades elegidas: los hashes se convierten a ids y se descartan los que no existan.
+        $deviceIds = [];
+        if ($data['scope'] === 'selected') {
+            foreach ($data['device_ids'] ?? [] as $hash) {
+                $id = Hid::decode(Device::HASH_SCOPE, $hash);
+                if ($id !== null) {
+                    $deviceIds[] = $id;
+                }
+            }
+            $deviceIds = Device::query()->where('status', 'active')->whereIn('id', array_unique($deviceIds))->pluck('id')->all();
+            if ($deviceIds === []) {
+                return response()->json(['message' => 'Elige al menos una unidad.'], 422);
+            }
+        }
+
         $every = (int) ($data['retry_every_min'] ?? 0);
         $hours = (int) ($data['retry_hours'] ?? 0);
         $retries = $every > 0 && $hours > 0;
@@ -76,13 +95,14 @@ class UpdateScheduleController extends Controller
             'app_update_id' => $update->id,
             'run_at' => $runAt,
             'scope' => $data['scope'],
+            'device_ids' => $deviceIds === [] ? null : $deviceIds,
             'retry_every_min' => $retries ? $every : 0,
             'retry_until' => $retries ? $runAt->addHours($hours) : null,
             'status' => UpdateSchedule::PENDING,
             'created_by' => $request->user()->id,
         ]);
         AuditLog::record('app_update_scheduled', $request->user()->id, $update->getRouteKey(), [
-            'run_at' => $runAt->toIso8601String(), 'scope' => $schedule->scope, 'version' => $update->version_name,
+            'run_at' => $runAt->toIso8601String(), 'scope' => $schedule->scope, 'units' => count($deviceIds), 'version' => $update->version_name,
         ], $request->ip());
 
         return response()->json(['id' => $schedule->getRouteKey()], 201);

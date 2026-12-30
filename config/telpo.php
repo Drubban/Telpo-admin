@@ -104,6 +104,15 @@ return [
         'workers' => max(1, (int) env('TELPO_ADB_WORKERS', 3)),
     ],
 
+    // Conexion con lusa-gestion para mostrar en la Telpo el QR de su unidad. Todo vacio = funcion apagada.
+    // Genera la llave y el secreto con "php artisan integracion:telpo-credenciales" en lusa-gestion.
+    'lusa' => [
+        'url' => env('LUSA_URL'),            // ej. http://127.0.0.1:5080
+        'api_key' => env('LUSA_API_KEY'),
+        'secret' => env('LUSA_SECRET'),      // 32 bytes en base64, el mismo que en lusa-gestion
+        'timeout' => (int) env('LUSA_TIMEOUT', 8),
+    ],
+
     // Tamano maximo del APK que se puede subir desde la web (MB). PHP tambien tiene su limite en php.ini.
     'apk_max_mb' => (int) env('TELPO_APK_MAX_MB', 200),
 

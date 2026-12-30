@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Device;
 use App\Http\Controllers\Controller;
 use App\Models\BumpRecording;
 use App\Models\Device;
+use App\Models\DeviceLiveOrder;
 use App\Support\BumpVolume;
 use App\Support\Ms;
 use App\Support\SyncCommand;
@@ -44,6 +45,8 @@ class PulseController extends Controller
             'recording' => $this->activeRecording($device, $now),
             // Ajustes de la web para la Telpo (volumen del aviso de tope). null = sin ajuste.
             'settings' => BumpVolume::payload($device),
+            // Ubicacion en vivo pedida desde la web (null = no mandar posiciones).
+            'live' => $this->liveOrder($device),
         ]);
     }
 
@@ -69,5 +72,20 @@ class PulseController extends Controller
             'id' => $rec->getRouteKey(),
             'ends_in_s' => max(1, (int) $now->diffInSeconds($rec->ends_at, false)),
         ];
+    }
+
+    /** @return array{ends_in_s: int}|null */
+    private function liveOrder(Device $device): ?array
+    {
+        // Si la tabla aun no existe (falta migrate), el pulso sigue igual y simplemente no hay orden.
+        try {
+            $left = DeviceLiveOrder::secondsLeft($device->id);
+        } catch (QueryException $e) {
+            report($e);
+
+            return null;
+        }
+
+        return $left === null ? null : ['ends_in_s' => $left];
     }
 }

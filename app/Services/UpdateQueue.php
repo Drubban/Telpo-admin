@@ -14,7 +14,7 @@ class UpdateQueue
 {
     /**
      * @param  string  $scope  selected | all | missing | failed | unreachable
-     * @param  list<int>  $deviceIds  solo para scope=selected
+     * @param  list<int>  $deviceIds  obligatorio con scope=selected; con otro alcance limita a esas unidades
      * @return array{queued: int, skipped_active: int, without_ip: int}
      */
     public function enqueue(AppUpdate $update, string $scope, array $deviceIds = []): array
@@ -27,7 +27,8 @@ class UpdateQueue
             ->keyBy('device_id');
 
         $query = Device::query()->where('status', 'active')->whereNotNull('tailscale_ip');
-        if ($scope === 'selected') {
+        // Con ids se limita a esas unidades sea cual sea el alcance (programaciones para unidades elegidas).
+        if ($scope === 'selected' || $deviceIds !== []) {
             $query->whereIn('id', $deviceIds);
         }
         $devices = $query->get(['id', 'unit_number', 'tailscale_ip', 'app_version_code']);
@@ -64,7 +65,7 @@ class UpdateQueue
             ];
         }
 
-        $noIp = $scope === 'selected'
+        $noIp = ($scope === 'selected' || $deviceIds !== [])
             ? max(0, count($deviceIds) - $devices->count())
             : Device::query()->where('status', 'active')->whereNull('tailscale_ip')->count();
 

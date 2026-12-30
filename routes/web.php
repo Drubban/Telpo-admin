@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\ExportController;
 use App\Http\Controllers\Admin\KioskVersionController;
+use App\Http\Controllers\Admin\LiveLocationController;
 use App\Http\Controllers\Admin\MapConfigController;
 use App\Http\Controllers\Admin\RemoteControlController;
 use App\Http\Controllers\Admin\SpeedBumpController;
@@ -79,6 +80,10 @@ Route::prefix('api/admin')->group(function () {
         Route::post('updates/{update}/runs/cancel', [AppUpdateRunController::class, 'cancel']);
         // CSV de Tailscale -> IP de cada equipo (vista previa o aplicar).
         Route::post('tailscale/import', TailscaleImportController::class)->middleware('throttle:20,1');
+
+        // Ubicacion en vivo: poll cada 5 s mientras la pagina esta abierta (renueva la orden) y stop al cerrar.
+        Route::post('live/poll', [LiveLocationController::class, 'poll']);
+        Route::post('live/stop', [LiveLocationController::class, 'stop']);
 
         // Control remoto de una Telpo por adb (lista cerrada de acciones) y volumen del aviso de tope.
         Route::get('control/devices', [RemoteControlController::class, 'index']);

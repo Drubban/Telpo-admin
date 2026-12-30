@@ -12,6 +12,7 @@ const routes = [
     { path: '/kiosk-versions', name: 'kiosk-versions', component: () => import('./pages/KioskVersionsPage.vue'), meta: { title: 'Versión del kiosko' } },
     { path: '/updates', name: 'updates', component: () => import('./pages/UpdatesPage.vue'), meta: { title: 'Actualizaciones' } },
     { path: '/control', name: 'control', component: () => import('./pages/ControlPage.vue'), meta: { title: 'Control remoto' } },
+    { path: '/live', name: 'live', component: () => import('./pages/LiveMapPage.vue'), meta: { title: 'Ubicación en vivo' } },
     { path: '/alerts', name: 'alerts', component: () => import('./pages/AlertsPage.vue'), meta: { title: 'Alertas de consumo' } },
     { path: '/bump-recordings', name: 'bump-recordings', component: () => import('./pages/BumpRecordingsPage.vue'), meta: { title: 'Grabar recorridos' } },
     { path: '/bumps', name: 'bumps', component: () => import('./pages/BumpsPage.vue'), meta: { title: 'Topes' } },
